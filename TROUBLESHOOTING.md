@@ -47,7 +47,7 @@ Get-ScheduledTask | ? { $_.Actions.Execute -match 'llama|wsl|\.bat' }   # tarefa
 Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Run     # ex.: LM Studio --run-as-service
 ```
 
-No setup de referência havia um `llama-server` em serviço systemd (`qwen3.8-27b.service`) e uma tarefa de logon do Windows que subia outro `llama-server` com ngrok.
+No setup de referência havia dois concorrentes: um `llama-server` de outro modelo num serviço systemd do WSL2 e uma tarefa de logon do Windows que subia um `llama-server` nativo.
 
 **Solução:** pare o concorrente e, se quiser alternar, instale o Muse com `./scripts/install-service.sh --conflicts nome-do-outro.service`: o systemd derruba um quando o outro sobe. Exporte tarefas agendadas antes de removê-las (`Export-ScheduledTask`).
 
@@ -94,7 +94,35 @@ Glimmer requires an idle 12 GiB SM86 device
 
 **Causa:** `tools/server/glimmer/glimmer.cu` aceitava **só** compute capability 8.6 (`prop.major != 8 || prop.minor != 6`).
 
-**Solução:** o Dockerfile troca essa condição por `(prop.major * 10 + prop.minor) < 86`. É o único patch de código. Se o upstream mudar a linha, o `grep` do Dockerfile falha de propósito.
+**Solução:** o Dockerfile troca essa condição por `(prop.major * 10 + prop.minor) < 86`. Se o upstream mudar a linha, o `grep` do Dockerfile falha de propósito.
+
+## 8b. Servidor cai na primeira requisição: `compressed FQ4 requires SM86`
+
+```
+/src/Betelgeuse/src/llama-graph.cpp:1965: compressed FQ4 requires SM86
+.../libggml-base.so.1(ggml_abort+0x15b)
+.../libggml-cpu.so.1(ggml_graph_compute+0x1db)
+```
+
+O servidor sobe, carrega o modelo e responde `/v1/models`, mas **aborta na primeira geração** e o systemd o reinicia.
+
+**Causa:** a mensagem engana. Esse `GGML_ABORT` é o *stub de CPU* da operação customizada do matmul FQ4 comprimido; ele só roda quando o backend CUDA recusa a operação, e a pilha mostra `ggml-cpu`. Em `ggml/src/ggml-cuda/ggml-cuda.cu`, o `supports_op` para `GGML_OP_CUSTOM` só aceitava as operações do Glimmer quando `cc == GGML_CUDA_CC_AMPERE_GA10X` (860). A RTX 5060 Ti tem `cc` 1200.
+
+**Solução:** segundo patch do Dockerfile, `cc == GGML_CUDA_CC_AMPERE_GA10X` → `cc >= GGML_CUDA_CC_AMPERE_GA10X` nesse `return`. Os kernels do Glimmer (`mma.sync.m16n8k32.s8`, `cp.async`, `ldmatrix`) são válidos em `sm_120`. Os outros testes `== GA10X` do ggml-cuda (mmvq, fattn, gated-delta-net, lightning-indexer) só escolhem kernels mais rápidos para outros modelos e não bloqueiam nada.
+
+> **Lição:** um `/v1/models` 200 não prova que a inferência funciona. Valide sempre com uma geração real.
+
+## 8c. Decode lento (~17–20 tok/s) com a GPU "99%" mas consumindo pouco
+
+Sintomas: `glimmer_round … proposal_ms≈10 verify_ms≈194`, a GPU a ~67 W de 180 W, e `nvidia-smi` mostrando `pcie.link.gen.current = 3`, width 8.
+
+**Causa:** o perfil `agent` foi dimensionado para 12 GB. Ele mantém **156 projeções** (`attn_q`, `attn_output`, `attn_gate` de 52 layers, ~11,7 MiB cada, ~1,8 GB) em RAM pinned e as copia pela PCIe a cada rodada de verificação. Depois do prefill, promove para a VRAM no máximo **52** (só as gates), mesmo com VRAM sobrando. Num host **PCIe 3.0 x8** (Ryzen 5 5500/5600G e afins, ~6–7 GB/s), ~1,2 GB por rodada custa ~190 ms. A referência usa PCIe 4.0 x16.
+
+**Solução (patch 3, `docker/patches/0003-glimmer-promote-spilled-projections.patch`):** depois das 52 gates, promover também as `attn_q`/`attn_output` que couberem, com 512 MiB de folga e 4 entradas mantidas no anel de DMA (o `next_after()` entra em loop se todas forem promovidas). Mesmos pesos e kernels, só a residência muda. Resultado na 5060 Ti: `promoted=152`, verificação **~63 ms**, decode **~64 tok/s** em código curto (era ~20), GPU a 130–145 W. Custo: ~350 ms por troca de prefill para decode (cópia das projeções). Para desligar: `--build-arg GLIMMER_PROMOTE=0`.
+
+## 8d. "Memória compartilhada da GPU" de ~3,7 GB no Gerenciador de Tarefas
+
+**Não é spill.** O `vmwp` (WSL2) aparece com ~3,6–3,7 GB de memória compartilhada porque o motor aloca **RAM pinned de propósito**: ~1,83 GB de cópias dos pesos para DMA, ~1,72 GB do BasinKV INT8 em 256K e ~47 MB de staging. O que importa é a **VRAM dedicada** ficar abaixo de 16 GB (13,6 GB com o patch 3) e o swap do WSL2 não crescer. O `bench/bench_muse.py` registra os dois.
 
 ## 9. Build lento (~1 h)
 
@@ -122,7 +150,9 @@ Sintomas: `unexpected EOF while looking for matching '"'`, ou o PowerShell tenta
 | `-Wl,--allow-shlib-undefined` | Dockerfile | link sem driver no build |
 | `-DGGML_NATIVE=OFF` | Dockerfile | imagem portátil (AVX2) para o GHCR |
 | BasinKV commit `b57cbb9` exato | Dockerfile | o CMake confere SHA-256 de 3 arquivos |
-| Patch do guard SM86 | Dockerfile | liberar Blackwell / compute ≥ 8.6 |
+| Patch 1: guard SM86 do `glimmer.cu` | Dockerfile | liberar a partida em compute ≥ 8.6 |
+| Patch 2: `supports_op(GGML_OP_CUSTOM)` do `ggml-cuda.cu` | Dockerfile | rodar as operações do Glimmer na GPU em compute ≥ 8.6 |
+| Patch 3: `docker/patches/0003-…promote-spilled-projections.patch` | Dockerfile (`GLIMMER_PROMOTE=1`) | ~3× no decode em placas de 16 GB / hosts PCIe 3.0 |
 | Docker Engine + NVIDIA Container Toolkit | `scripts/setup-wsl2-ubuntu.sh` | GPU no container. O CUDA Toolkit **não** vai no host |
 | `huggingface_hub` + `hf_xet` (venv) | `scripts/download-model.sh` | CLI `hf` sem mexer no Python do sistema |
 | `systemd=true` no `/etc/wsl.conf` | WSL2 | `muse.service` e Docker como serviço |

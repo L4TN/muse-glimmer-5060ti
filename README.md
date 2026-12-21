@@ -4,7 +4,8 @@ Este guia roda o **Muse Glimmer 1.5 30B** com o motor **Betelgeuse / Glimmer**: 
 
 O upstream só valida o Glimmer numa RTX 3060 (SM86) em Linux. Este repositório adiciona três coisas:
 
-- **Blackwell:** um patch de uma linha que libera GPUs com compute capability ≥ 8.6. O upstream recusa tudo que não seja exatamente 8.6.
+- **Blackwell:** dois patches de uma linha que liberam GPUs com compute capability ≥ 8.6: a checagem de partida do Glimmer e o filtro do backend CUDA para as operações dele. O upstream exige exatamente 8.6 nos dois lugares.
+- **16 GB:** um patch de desempenho que usa a VRAM extra para manter na GPU as projeções que o perfil de 12 GB deixa na RAM. A matemática é a mesma e o decode fica ~3× mais rápido num host PCIe 3.0 x8.
 - **Windows:** o caminho WSL2 + Docker. O Glimmer não compila no Windows nativo, e os pacotes Windows do Betelgeuse são GGUF genéricos compilados só para `sm_86`.
 - **Operação:** scripts de start/stop, serviço systemd, tarefa de logon do Windows e um benchmark de validação.
 
@@ -20,6 +21,7 @@ Não há pesos nem código do Betelgeuse aqui: o Dockerfile clona os motores em 
 | Driver | 580+ (Linux) / 620+ (Windows) | No WSL2 vale o driver do Windows. Nunca instale driver Linux dentro do WSL2 |
 | RAM | 16 GB | WSL2 com `memory=12GB`–`13GB`. Em 256K a partida pede ~7,1 GiB livres |
 | Disco | 30 GB livres | 14,4 GB de modelo + ~10 GB de imagens |
+| PCIe | 4.0 recomendado | O slot x16 das placas AM4 sai da CPU: **Ryzen 5 5500 e as APUs 5600G/5700G ficam em PCIe 3.0** mesmo numa B550/X570. Confira com `nvidia-smi --query-gpu=pcie.link.gen.hostmax --format=csv` |
 | Windows | Virtualização ligada na BIOS (AMD **SVM** / Intel **VT-x**) | Sem isso o WSL2 falha com `HCS_E_HYPERV_NOT_INSTALLED` |
 
 **Libere a GPU antes.** Outros servidores de LLM (outro `llama-server`, LM Studio, Ollama, tarefas de logon) seguram VRAM e o Glimmer não sobe. Em `install-service.sh`, `--conflicts outro.service` faz o systemd derrubar o concorrente quando o Muse sobe.
@@ -106,7 +108,12 @@ python3 bench/bench_muse.py code
 python3 bench/bench_muse.py long --long-tokens 220000
 ```
 
-Os resultados vão para `bench/results.jsonl`, e a aceitação do DFlash por rodada sai de `python3 /opt/betelgeuse/scripts/glimmer/rounds.py` sobre o log (`docker cp` ou `docker exec`).
+Os resultados vão para `bench/results.jsonl`. Para ver o resumo e a aceitação do DFlash por fase:
+
+```bash
+python3 bench/summarize.py
+python3 bench/rounds_by_phase.py ~/llm-muse/bel-server.log --last 500
+```
 
 ## Problemas comuns
 
@@ -116,6 +123,7 @@ Detalhes, causas e comandos em [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md).
 |---|---|
 | `HCS_E_HYPERV_NOT_INSTALLED` | Ligar SVM / VT-x na BIOS |
 | `Glimmer requires an idle 12 GiB SM86 device` | Liberar VRAM (outro LLM rodando) ou usar a imagem com o patch |
+| `compressed FQ4 requires SM86` na 1ª requisição | Patch 2 do `ggml-cuda.cu` (já no Dockerfile) |
 | `liburing.h: No such file` | `liburing-dev` no build (já no Dockerfile) |
 | `undefined reference to cuMemCreate` | `-Wl,--allow-shlib-undefined` (já no Dockerfile) |
 | `libcuda.so.1: cannot open shared object` | Rodar com `--gpus all` |

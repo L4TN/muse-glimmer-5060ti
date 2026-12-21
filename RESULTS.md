@@ -1,34 +1,54 @@
 # Resultados medidos
 
-**Status (2026-12-21): imagem compilada e servidor no ar na RTX 5060 Ti; benchmarks da Fase 6 em andamento.** Os números de desempenho entram quando os testes terminarem. Até lá, nada abaixo é medição de TPS.
+**Status (2026-12-21):** imagem compilada, servidor validado na RTX 5060 Ti. `tool_calls` e o benchmark de código estão medidos. O teste de ~220K tokens (3 chaves + cache de prefixo) está em andamento e entra aqui quando terminar.
 
 ## Máquina de teste
 
 | Item | Valor |
 |---|---|
-| GPU | RTX 5060 Ti 16 GB (compute 12.0), PCIe x8, driver Windows 621.24 (CUDA UMD 13.5) |
-| CPU / RAM | Ryzen 5 5500, 16 GB (WSL2: `memory=13GB`, `swap=4GB`, 6 vCPU) |
+| GPU | RTX 5060 Ti 16 GB (compute 12.0), driver Windows 621.24 (CUDA UMD 13.5) |
+| Link PCIe | **Gen 3 x8** (`hostmax=3`, `gpumax=5`): o **Ryzen 5 5500** (chip Cezanne) só tem PCIe 3.0, mesmo numa B550 |
+| CPU / RAM | Ryzen 5 5500, 16 GB (WSL2: `memory=13GB`, `swap=4GB`, 6 vCPU), ASUS TUF B550M-PLUS |
 | SO | Windows 11 Pro 26200 → WSL2 Ubuntu 24.04 (kernel 6.18) → Docker 29.10 + NVIDIA Container Toolkit 1.20.3 |
-| Imagem | `nvidia/cuda:13.3.1`, Betelgeuse `6ead97b`, BasinKV `b57cbb9`, `CMAKE_CUDA_ARCHITECTURES=120` (→ `120a` no ggml) |
-| Perfil | `--glimmer-mode agent --glimmer-draft drafts/Muse-Glimmer-DFlash-mix.gguf -c 262144`, BasinKV INT8 |
+| Imagem | `nvidia/cuda:13.3.1`, Betelgeuse `6ead97b`, BasinKV `b57cbb9`, `sm_120` (→ `120a` no ggml), patches 1+2+3 |
+| Perfil | `--glimmer-mode agent --glimmer-draft drafts/Muse-Glimmer-DFlash-mix.gguf -c 262144`, BasinKV INT8, `--temp 1.0 --top-p 0.95 --top-k 64` |
 
-## Já verificado
+## Partida e memória
 
-- O container enxerga a GPU (`compute_cap 12.0`) via `--gpus all` no WSL2.
-- O patch do guard SM86 aplica e o CMake configura (CUDA encontrado, `120` → `120a`). Os hashes do BasinKV `b57cbb9` batem com os que o `tools/server/glimmer/CMakeLists.txt` exige.
-- SHA-256 OK do `Muse-Glimmer-1.5-30B-FQ4-G256.gguf` (14.381.453.504 bytes) e do `drafts/Muse-Glimmer-DFlash-mix.gguf` (1.109.625.280 bytes).
-- O `docker/Dockerfile` deste repositório compila do zero (clone próprio dos motores). Imagem final de 4,67 GB. A primeira compilação levou ~50 min com 4 jobs; com ccache, o rebuild levou ~3 min.
-- `bel-server --help` (com `--gpus all`) lista todas as flags `--glimmer-*`. `--jinja` vem ligado por padrão.
-- **Partida em `sm_120` OK**, ~40 s até `listening`: `glimmer: MT12 mode=agent context=262144 batch=512 basin=8 DMA=4 ZipVerify=1 draft=Muse-Glimmer-DFlash-mix.gguf`.
-- `/v1/models` → `Muse-Glimmer-1.5-30B`, `n_ctx 262144`, `ftype FQ4_G256 MT12`. Responde HTTP 200 também pelo Windows (`127.0.0.1:18080`).
-- VRAM com o modelo carregado e ocioso: **11.835 MiB usados / 4.218 MiB livres** (16.311 MiB no total).
+- Partida em ~40 s até `listening`: `glimmer: MT12 mode=agent context=262144 batch=512 basin=8 DMA=4 ZipVerify=1`.
+- `/v1/models` → `Muse-Glimmer-1.5-30B`, `n_ctx 262144`, `ftype FQ4_G256 MT12`. HTTP 200 também pelo Windows.
+- VRAM dedicada: 11.835 MiB ocioso sem o patch 3; **13.582–13.628 MiB** em decode com o patch 3 (`promoted=152`). Fica abaixo dos 16.311 MiB.
+- Memória compartilhada da GPU no Windows (`vmwp`): ~3.692 MiB. É a RAM **pinned de propósito** (1.827 MiB de cópias de pesos + 1.716 MiB do BasinKV INT8 + 47 MiB de staging), não *Sysmem Fallback*.
+- Processo: RSS máx. **4,6 GB**, `MemAvailable` mín. 7,8 GB, swap do WSL2 intacto (4.095 MiB livres o tempo todo).
 
-## Pendente
+## Efeito do patch 3 (decode)
+
+Mesma requisição curta de código (`reasoning_effort: low`), em regime estável:
+
+| | Patches 1+2 | Patches 1+2+3 |
+|---|---|---|
+| Projeções na VRAM no decode | 52 | **152** |
+| Verificação por rodada | ~194 ms | **~63 ms** |
+| Proposta (drafter) por rodada | ~10 ms | ~10 ms |
+| Decode | 17–20 tok/s | **64 tok/s** |
+| Potência da GPU | ~67 W | 130–145 W |
+
+## Fase 6
+
+Todos os testes com o system prompt fixo, `temperature 1.0 / top_p 0.95 / top_k 64` e `reasoning_effort: xhigh`.
 
 | Teste | Resultado |
 |---|---|
-| `tool_calls` + `reasoning_content` | — |
-| Java DTO: TPS raciocínio / código, aceitação DFlash-2 | — |
-| ~220K tokens: prefill frio, 3/3 chaves, TPS de saída | — |
-| Turno 2 com checkpoint de prompt: tempo até o 1º token | — |
-| VRAM máx. / memória compartilhada / RSS / swap | — |
+| `tool_calls` (`write_file`) | ✅ `finish=tool_calls`, nome certo, argumentos JSON válidos com `path` e `content`, raciocínio só em `reasoning_content` (nada vazou para `content`), 14,8 s |
+| DTO Java 8 de RH: tempo até o 1º token | **0,91 s** |
+| DTO Java 8: raciocínio | 7.288 tokens a **43,0 tok/s** |
+| DTO Java 8: código | 4.917 tokens a **135,4 tok/s** |
+| DTO Java 8: decode total | **59,3 tok/s** (12.186 tokens, 206,9 s de parede) |
+| DTO Java 8: conteúdo | `equals`, `hashCode`, `toString`, `main` com testes presentes |
+| Aceitação DFlash-2 por fase (trace) | código **87%** (~14 tokens/rodada); raciocínio e texto livre ~17–21% com `temperature 1.0` |
+| ~220K tokens: prefill frio, 3/3, TPS de saída | em andamento |
+| Turno 2 com cache de prefixo | em andamento |
+
+Comparação com a referência upstream (RTX 3060 12 GB, PCIe 4.0 x16, `agent` + `mix`, turnos curtos do Pi, greedy): ~51 tok/s de raciocínio, ~111 de código, ~60 no total. Aqui, com `temperature 1.0`: 43 / 135 / 59.
+
+Os tokens por fase são contados com o `/tokenize` do próprio servidor sobre o texto recebido, divididos pelo tempo de parede de cada fase no cliente (inclui HTTP). A aceitação vem de `bench/rounds_by_phase.py` sobre o log com `--glimmer-trace`.

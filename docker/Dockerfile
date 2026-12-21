@@ -28,12 +28,27 @@ RUN set -eux; \
 
 WORKDIR /src/Betelgeuse
 
-# The only source change. Upstream refuses any GPU that is not exactly compute capability 8.6
-# ("Glimmer requires an idle 12 GiB SM86 device"). Accept >= 8.6 instead; kernels, memory budgets
-# and profiles are untouched. Fails the build if upstream changes that line.
+# 3) Performance (math unchanged): after the 52 attention gates, also promote the spilled attn_q /
+#    attn_output projections into free VRAM for decode (512 MiB headroom; 4 entries stay on the DMA ring).
+#    On 12 GB cards nothing changes (no free VRAM). On the RTX 5060 Ti (PCIe 3.0 x8 host here) this removes
+#    ~1.2 GB of host->GPU traffic per verification round. Disable with --build-arg GLIMMER_PROMOTE=0.
+ARG GLIMMER_PROMOTE=1
+COPY patches /patches
+RUN if [ "$GLIMMER_PROMOTE" = "1" ]; then git apply --verbose /patches/0003-glimmer-promote-spilled-projections.patch; fi
+
+# Compatibility source changes: two "exactly SM 8.6" gates become ">= SM 8.6". Kernels (mma.sync s8, cp.async,
+# ldmatrix: all valid on sm_120), memory budgets and profiles are untouched. Each step fails the build if
+# upstream changes the line, so a silent no-op patch is impossible.
+# 1) glimmer.cu startup guard: "Glimmer requires an idle 12 GiB SM86 device".
 RUN grep -q 'prop.major != 8 || prop.minor != 6' tools/server/glimmer/glimmer.cu \
  && sed -i 's/prop.major != 8 || prop.minor != 6/(prop.major * 10 + prop.minor) < 86/' tools/server/glimmer/glimmer.cu \
  && grep -n '(prop.major \* 10 + prop.minor) < 86' tools/server/glimmer/glimmer.cu
+# 2) ggml-cuda supports_op(GGML_OP_CUSTOM): custom-dispatch ops (Glimmer's compressed FQ4 matmul, DMA,
+#    BasinKV) were only accepted when cc == 860, so on other GPUs they fell back to the CPU stub and aborted
+#    with "compressed FQ4 requires SM86".
+RUN grep -q 'return ggml_cuda_info().devices\[dev_ctx->device\].cc == GGML_CUDA_CC_AMPERE_GA10X &&' ggml/src/ggml-cuda/ggml-cuda.cu \
+ && sed -i 's/return ggml_cuda_info().devices\[dev_ctx->device\].cc == GGML_CUDA_CC_AMPERE_GA10X &&/return ggml_cuda_info().devices[dev_ctx->device].cc >= GGML_CUDA_CC_AMPERE_GA10X \&\&/' ggml/src/ggml-cuda/ggml-cuda.cu \
+ && grep -n 'cc >= GGML_CUDA_CC_AMPERE_GA10X &&' ggml/src/ggml-cuda/ggml-cuda.cu
 
 # ggml-cuda rewrites 120 -> 120a (Blackwell FP4 tensor cores) on its own.
 # No GPU driver exists at build time: libcuda.so.1 is injected at run time by the NVIDIA Container
