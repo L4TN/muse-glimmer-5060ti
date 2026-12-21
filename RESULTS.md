@@ -1,6 +1,6 @@
 # Resultados medidos
 
-**Status (2026-12-21):** imagem compilada, servidor validado na RTX 5060 Ti. `tool_calls` e o benchmark de código estão medidos. O teste de ~220K tokens (3 chaves + cache de prefixo) está em andamento e entra aqui quando terminar.
+**Status (2026-12-21): Fase 6 completa na RTX 5060 Ti.** `tool_calls` OK, benchmark de código medido, contexto longo de 204K com 3/3 chaves, cache de prefixo em 1,25 s, sem spill de VRAM.
 
 ## Máquina de teste
 
@@ -20,6 +20,8 @@
 - VRAM dedicada: 11.835 MiB ocioso sem o patch 3; **13.582–13.628 MiB** em decode com o patch 3 (`promoted=152`). Fica abaixo dos 16.311 MiB.
 - Memória compartilhada da GPU no Windows (`vmwp`): ~3.692 MiB. É a RAM **pinned de propósito** (1.827 MiB de cópias de pesos + 1.716 MiB do BasinKV INT8 + 47 MiB de staging), não *Sysmem Fallback*.
 - Processo: RSS máx. **4,6 GB**, `MemAvailable` mín. 7,8 GB, swap do WSL2 intacto (4.095 MiB livres o tempo todo).
+
+- Autostart: com `wsl --shutdown` seguido da tarefa de logon `install-logon-task.ps1`, o `muse.service` (enabled) subiu sozinho e o `/health` respondeu em **51 s**.
 
 ## Efeito do patch 3 (decode)
 
@@ -46,8 +48,13 @@ Todos os testes com o system prompt fixo, `temperature 1.0 / top_p 0.95 / top_k 
 | DTO Java 8: decode total | **59,3 tok/s** (12.186 tokens, 206,9 s de parede) |
 | DTO Java 8: conteúdo | `equals`, `hashCode`, `toString`, `main` com testes presentes |
 | Aceitação DFlash-2 por fase (trace) | código **87%** (~14 tokens/rodada); raciocínio e texto livre ~17–21% com `temperature 1.0` |
-| ~220K tokens: prefill frio, 3/3, TPS de saída | em andamento |
-| Turno 2 com cache de prefixo | em andamento |
+| Contexto longo: tamanho | **204.288 tokens** populados (código sintético; chaves a 5%, 50% e 95%) |
+| Contexto longo: chaves | ✅ **3/3** na resposta (módulo `keys.py` com as três) |
+| Contexto longo: prefill frio | **1.348 tok/s** (151,8 s); a referência upstream mede ~880 tok/s |
+| Contexto longo: saída com 204K | raciocínio **34,3 tok/s**, código **168,5 tok/s**, decode 35,9 tok/s (3.874 tokens) |
+| Turno 2 (mesmo system + mesmo bloco + nova instrução) | 204.288 tokens do cache, 265 novos, **tempo até o 1º token de 1,25 s** (prompt em 954 ms) |
+| Turno 2: saída | raciocínio 32,3 tok/s, código 93,6 tok/s, decode 42,4 tok/s |
+| Memória no contexto longo | VRAM máx. **13.803 MiB**, RSS 4,8 GB, swap intacto |
 
 Comparação com a referência upstream (RTX 3060 12 GB, PCIe 4.0 x16, `agent` + `mix`, turnos curtos do Pi, greedy): ~51 tok/s de raciocínio, ~111 de código, ~60 no total. Aqui, com `temperature 1.0`: 43 / 135 / 59.
 

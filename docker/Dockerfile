@@ -74,6 +74,9 @@ RUN mkdir -p /opt/betelgeuse/bin /opt/betelgeuse/scripts /opt/betelgeuse/license
  && git -C /src/basinkv rev-parse HEAD > /opt/betelgeuse/BASINKV_COMMIT
 
 FROM nvidia/cuda:${CUDA_VERSION}-runtime-ubuntu24.04
+LABEL org.opencontainers.image.source="https://github.com/L4TN/muse-glimmer-5060ti" \
+      org.opencontainers.image.description="Betelgeuse Glimmer (MT12 + DFlash-2 + BasinKV) for Muse Glimmer 1.5 30B on NVIDIA sm_120 (RTX 50). No model weights." \
+      org.opencontainers.image.licenses="MIT AND Apache-2.0"
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
         libgomp1 libssl3 liburing2 curl python3 ca-certificates \
