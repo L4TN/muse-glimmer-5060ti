@@ -10,7 +10,7 @@ O upstream só valida o Glimmer numa RTX 3060 (SM86) em Linux. Este repositório
 
 Não há pesos nem código do Betelgeuse aqui: o Dockerfile clona os motores em commits fixos e o modelo vem do Hugging Face.
 
-> O [`PROMPT.md`](PROMPT.md) é a versão "para agente de IA" deste guia, com fases e critérios de sucesso. Resultados medidos: [`RESULTS.md`](RESULTS.md).
+> O [`PROMPT.md`](PROMPT.md) é a versão "para agente de IA" deste guia, com fases e critérios de sucesso. Resultados medidos: [`RESULTS.md`](RESULTS.md). Todos os erros que apareceram no caminho, com solução: [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md).
 
 ## Requisitos
 
@@ -107,6 +107,20 @@ python3 bench/bench_muse.py long --long-tokens 220000
 ```
 
 Os resultados vão para `bench/results.jsonl`, e a aceitação do DFlash por rodada sai de `python3 /opt/betelgeuse/scripts/glimmer/rounds.py` sobre o log (`docker cp` ou `docker exec`).
+
+## Problemas comuns
+
+Detalhes, causas e comandos em [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md).
+
+| Sintoma | Solução |
+|---|---|
+| `HCS_E_HYPERV_NOT_INSTALLED` | Ligar SVM / VT-x na BIOS |
+| `Glimmer requires an idle 12 GiB SM86 device` | Liberar VRAM (outro LLM rodando) ou usar a imagem com o patch |
+| `liburing.h: No such file` | `liburing-dev` no build (já no Dockerfile) |
+| `undefined reference to cuMemCreate` | `-Wl,--allow-shlib-undefined` (já no Dockerfile) |
+| `libcuda.so.1: cannot open shared object` | Rodar com `--gpus all` |
+| Pull/build parado depois de trocar de rede | `sudo systemctl restart docker` |
+| Servidor cai quando fecha o terminal | Keepalive do WSL2 (`scripts/windows/`) |
 
 ## Desempenho: container, WSL2 e Linux nativo
 

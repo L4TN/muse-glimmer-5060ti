@@ -17,7 +17,7 @@ ARG BUILD_JOBS=4
 ENV DEBIAN_FRONTEND=noninteractive
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        build-essential cmake ninja-build git ccache libssl-dev pkg-config python3 ca-certificates \
+        build-essential cmake ninja-build git ccache libssl-dev liburing-dev pkg-config python3 ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
 RUN set -eux; \
@@ -36,9 +36,13 @@ RUN grep -q 'prop.major != 8 || prop.minor != 6' tools/server/glimmer/glimmer.cu
  && grep -n '(prop.major \* 10 + prop.minor) < 86' tools/server/glimmer/glimmer.cu
 
 # ggml-cuda rewrites 120 -> 120a (Blackwell FP4 tensor cores) on its own.
+# No GPU driver exists at build time: libcuda.so.1 is injected at run time by the NVIDIA Container
+# Toolkit, so executables are linked with --allow-shlib-undefined (same as upstream .devops/cuda.Dockerfile).
+# GGML_NATIVE=OFF keeps the image portable to any x86-64 CPU with AVX2 (the GPU does the heavy work).
 RUN --mount=type=cache,target=/root/.cache/ccache \
     cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
-      -DGGML_CUDA=ON "-DCMAKE_CUDA_ARCHITECTURES=${CUDA_ARCH}" \
+      -DGGML_CUDA=ON "-DCMAKE_CUDA_ARCHITECTURES=${CUDA_ARCH}" -DGGML_NATIVE=OFF \
+      -DCMAKE_EXE_LINKER_FLAGS=-Wl,--allow-shlib-undefined \
       -DGGML_CCACHE=ON -DLLAMA_BUILD_IS_DEV=OFF \
       -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
       -DCMAKE_CUDA_COMPILER_LAUNCHER=ccache \
@@ -57,7 +61,7 @@ RUN mkdir -p /opt/betelgeuse/bin /opt/betelgeuse/scripts /opt/betelgeuse/license
 FROM nvidia/cuda:${CUDA_VERSION}-runtime-ubuntu24.04
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        libgomp1 libssl3 curl python3 ca-certificates \
+        libgomp1 libssl3 liburing2 curl python3 ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=build /opt/betelgeuse /opt/betelgeuse
 ENV PATH=/opt/betelgeuse/bin:$PATH \

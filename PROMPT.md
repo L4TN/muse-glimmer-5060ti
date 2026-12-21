@@ -70,9 +70,10 @@ Este prompt é **agnóstico de sistema operacional**, mas o motor não é: o bac
 ### Fase 3 — Compilar a imagem do Betelgeuse para `sm_120`
 
 1. `docker build -t betelgeuse-glimmer:sm120 docker/`. O Dockerfile clona Betelgeuse e BasinKV nos commits fixados e compila `llama-server`, `llama-cli` e `bel-monitor` com `-DCMAKE_CUDA_ARCHITECTURES=120 -DBEL_GLIMMER_BASINKV=/src/basinkv` (o ggml troca `120` por `120a` sozinho).
-2. **Único patch de código:** o `glimmer.cu` upstream recusa qualquer GPU que não seja exatamente SM 8.6 (`"Glimmer requires an idle 12 GiB SM86 device"`). O Dockerfile troca `prop.major != 8 || prop.minor != 6` por `(prop.major * 10 + prop.minor) < 86`. Kernels, orçamentos de memória e perfis não mudam. Se a linha mudar no upstream, o build falha de propósito: releia o código antes de ajustar.
-3. Tempo: ~30–60 min com 4 jobs num Ryzen 5 5500 (o ccache acelera rebuilds).
-* **Critério de sucesso:** `docker run --rm betelgeuse-glimmer:sm120 --help` lista `--glimmer-mode` e `--glimmer-draft`.
+2. **Dependências e flags de build que a doc upstream não lista** (já estão no Dockerfile): `liburing-dev` no build e `liburing2` no runtime (`moe_pager.cpp` usa io_uring); `-DCMAKE_EXE_LINKER_FLAGS=-Wl,--allow-shlib-undefined`, porque não há `libcuda.so.1` durante o `docker build`; `-DGGML_NATIVE=OFF` para a imagem rodar em qualquer x86-64 com AVX2. Para todo erro conhecido, consulte `TROUBLESHOOTING.md` antes de improvisar.
+3. **Único patch de código:** o `glimmer.cu` upstream recusa qualquer GPU que não seja exatamente SM 8.6 (`"Glimmer requires an idle 12 GiB SM86 device"`). O Dockerfile troca `prop.major != 8 || prop.minor != 6` por `(prop.major * 10 + prop.minor) < 86`. Kernels, orçamentos de memória e perfis não mudam. Se a linha mudar no upstream, o build falha de propósito: releia o código antes de ajustar.
+4. Tempo: ~45–60 min na primeira vez com 4 jobs e 6 vCPU num Ryzen 5 5500; rebuilds com ccache levam minutos. Imagem final: ~4,7 GB.
+* **Critério de sucesso:** `docker run --rm --gpus all betelgeuse-glimmer:sm120 --help` lista `--glimmer-mode` e `--glimmer-draft`. Sem `--gpus all` o binário falha com `libcuda.so.1: cannot open shared object file`, o que é esperado.
 
 ### Fase 4 — Baixar o modelo (sem `mmproj`)
 
