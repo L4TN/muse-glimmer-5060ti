@@ -51,7 +51,11 @@ mkdir -p ~/llm-muse && cd ~/llm-muse
 git clone https://github.com/L4TN/muse-glimmer-5060ti.git && cd muse-glimmer-5060ti
 
 ./scripts/setup-wsl2-ubuntu.sh             # Docker Engine + NVIDIA Container Toolkit (abre um shell novo depois)
-docker build -t betelgeuse-glimmer:sm120 docker/   # ~30-60 min na primeira vez
+# imagem pronta (RTX 50 / sm_120, sem pesos do modelo), ~2 GB de download:
+docker pull ghcr.io/l4tn/muse-glimmer-5060ti:sm120
+docker tag ghcr.io/l4tn/muse-glimmer-5060ti:sm120 betelgeuse-glimmer:sm120
+# ...ou compile você mesmo (~30-60 min na primeira vez):
+# docker build -t betelgeuse-glimmer:sm120 docker/
 ./scripts/download-model.sh                # FQ4-G256 + drafter mix, com SHA-256
 ./scripts/install-service.sh --enable      # muse.service (sobe com a distro)
 ./scripts/start-muse.sh                    # espera o /health e mostra /v1/models
@@ -95,7 +99,7 @@ Always perform your internal reasoning (<think>) in English for efficiency and p
 | `MUSE_DRAFT` | `drafts/Muse-Glimmer-DFlash-mix.gguf` | `…-43224.gguf`, ou `…-32223.gguf` só no `agent` |
 | `MUSE_SAMPLING` | `--temp 1.0 --top-p 0.95 --top-k 64` | |
 | `MUSE_EXTRA` | vazio | ex.: `--glimmer-trace` |
-| `MUSE_IMAGE` | `betelgeuse-glimmer:sm120` | |
+| `MUSE_IMAGE` | `betelgeuse-glimmer:sm120` | ou direto `ghcr.io/l4tn/muse-glimmer-5060ti:sm120` |
 
 **Não** adicione `-ctk/-ctv`, `-fa`, `-md` ou `--spec-*`: o perfil Glimmer controla formatos de KV, batches e especulação. Acima de 4096 posições o KV é BasinKV INT8 (8 bits).
 
