@@ -98,7 +98,8 @@ Always perform your internal reasoning (<think>) in English for efficiency and p
 | `MUSE_MODE` | `agent` | `da2` para contexto curto ou até 1.056.768; `base` sem especulação |
 | `MUSE_DRAFT` | `drafts/Muse-Glimmer-DFlash-mix.gguf` | `…-43224.gguf`, ou `…-32223.gguf` só no `agent` |
 | `MUSE_SAMPLING` | `--temp 1.0 --top-p 0.95 --top-k 64` | |
-| `MUSE_EXTRA` | vazio | ex.: `--glimmer-trace` |
+| `MUSE_EXTRA` | vazio | ex.: `--glimmer-trace`, `--glimmer-ngram` |
+| `MUSE_MEM_LIMIT` | `11g` | teto de RAM do container: se estourar, cai só o servidor, não o WSL inteiro |
 | `MUSE_IMAGE` | `betelgeuse-glimmer:sm120` | ou direto `ghcr.io/l4tn/muse-glimmer-5060ti:sm120` |
 
 **Não** adicione `-ctk/-ctv`, `-fa`, `-md` ou `--spec-*`: o perfil Glimmer controla formatos de KV, batches e especulação. Acima de 4096 posições o KV é BasinKV INT8 (8 bits).

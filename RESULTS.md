@@ -58,4 +58,32 @@ Todos os testes com o system prompt fixo, `temperature 1.0 / top_p 0.95 / top_k 
 
 Comparação com a referência upstream (RTX 3060 12 GB, PCIe 4.0 x16, `agent` + `mix`, turnos curtos do Pi, greedy): ~51 tok/s de raciocínio, ~111 de código, ~60 no total. Aqui, com `temperature 1.0`: 43 / 135 / 59.
 
+## Varredura de perfis (2026-12-21)
+
+Sondagem curta com amostragem real (`temperature 1.0 / top_p 0.95 / top_k 64`), média de 2 execuções por tipo: código (effort low, 1200 tokens), raciocínio (effort xhigh, 1200 tokens) e prosa (effort low, 700 tokens). Os valores são o decode do servidor em tok/s. **O ruído entre rodadas iguais é de ±10–15%**: compare as duas linhas `agent + mix`.
+
+| Perfil | Código | Raciocínio | Prosa | VRAM | RAM livre WSL |
+|---|---|---|---|---|---|
+| **`agent` + `mix`, 256K (padrão)** | 72.2 | 46.3 | 28.4 | 13 703 MiB | 7 687 MiB |
+| `agent` + `mix`, 256K (repetição) | 64.5 | 55.4 | 24.7 | 13 693 MiB | 7 933 MiB |
+| `agent` + `mix` + `--glimmer-ngram` | 68.5 | 51.1 | 26.9 | 13 704 MiB | 7 927 MiB |
+| `agent` + `32223` | 63.4 | 44.4 | 22.2 | 13 771 MiB | 7 812 MiB |
+| `agent` + `43224` | 71.8 | 48.6 | 21.9 | 13 909 MiB | 7 936 MiB |
+| `da2` + `mix`, **512K** | 19.1 | 16.5 | 6.8 | 12 113 MiB | 6 165 MiB |
+| `da2` + `mix`, **1M** | não sobe: `insufficient host memory for Glimmer and KV reserve` (o guard pede ~12,3 GiB livres; o WSL com 16 GB tem ~11,9) | | | | |
+
+O que se conclui:
+
+- **O padrão (`agent` + `mix`, 256K) já é o melhor perfil nesta máquina.** Os drafts `32223` e `43224`, que no RTX 3060 do upstream ganharam em raciocínio e em código, aqui ficaram iguais ou piores dentro do ruído. A prosa caiu nos dois.
+- O `--glimmer-ngram` fica dentro do ruído numa sondagem curta. Ele só ajuda quando a resposta copia trechos longos do contexto (edição de arquivos). Por isso fica opcional (`MUSE_EXTRA=--glimmer-ngram`).
+- **A VRAM já está praticamente toda aproveitada.** O patch 3 promove todas as projeções menos as 4 que o anel de DMA exige. Os ~2,5 GB livres não têm mais pesos para receber.
+- O `da2` acima de 256K é ~3× mais lento, porque perde a promoção para a VRAM do perfil `agent`. Use só se precisar de mais de 256K num único prompt.
+- Comparação com o que foi publicado para GPUs de 16 GB ([lifeidle/muse-glimmer-1.5-30b-benchmarks](https://github.com/lifeidle/muse-glimmer-1.5-30b-benchmarks)): o maior contexto publicado em 16 GB é 131K (5060 Ti, llama.cpp NVFP4, 54,9 tok/s). Aqui são 256K, com o FQ4 oficial.
+
+### Quando a RAM for para 32 GB
+
+1. Ligar o XMP na BIOS.
+2. No `.wslconfig`, colocar `memory=26GB`; no `muse-run.sh`, colocar `MUSE_MEM_LIMIT=14g` (o perfil 1M usa ~10,4 GB de RSS de pico no upstream).
+3. Testar `MUSE_MODE=da2 MUSE_CTX=1056768` (1M). Se o decode ficar baixo como em 512K, o 1M fica como perfil separado para documentos gigantes, e o dia a dia continua em `agent` 256K.
+
 Os tokens por fase são contados com o `/tokenize` do próprio servidor sobre o texto recebido, divididos pelo tempo de parede de cada fase no cliente (inclui HTTP). A aceitação vem de `bench/rounds_by_phase.py` sobre o log com `--glimmer-trace`.

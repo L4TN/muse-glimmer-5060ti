@@ -14,6 +14,7 @@ MUSE_DRAFT="${MUSE_DRAFT:-drafts/Muse-Glimmer-DFlash-mix.gguf}"
 MUSE_ALIAS="${MUSE_ALIAS:-Muse-Glimmer-1.5-30B}"
 MUSE_SAMPLING="${MUSE_SAMPLING:---temp 1.0 --top-p 0.95 --top-k 64}"
 MUSE_EXTRA="${MUSE_EXTRA:-}"                         # e.g. --glimmer-trace
+MUSE_MEM_LIMIT="${MUSE_MEM_LIMIT:-11g}"              # container RAM cap: an overrun kills the server, not the whole WSL VM
 
 draft_args=()
 [ "$MUSE_MODE" != "base" ] && [ "$MUSE_MODE" != "solo" ] && draft_args=(--glimmer-draft "/models/$MUSE_DRAFT")
@@ -21,6 +22,7 @@ draft_args=()
 docker rm -f muse >/dev/null 2>&1 || true
 # shellcheck disable=SC2086
 exec docker run --rm --name muse --gpus all --network host --ipc host --ulimit memlock=-1 \
+  --memory "$MUSE_MEM_LIMIT" --memory-swap "$MUSE_MEM_LIMIT" \
   -v "$MUSE_MODELS:/models:ro" "$MUSE_IMAGE" \
   -m /models/Muse-Glimmer-1.5-30B-FQ4-G256.gguf \
   -c "$MUSE_CTX" --parallel 1 --host 127.0.0.1 --port "$MUSE_PORT" -a "$MUSE_ALIAS" \
