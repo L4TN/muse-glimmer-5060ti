@@ -1,0 +1,9 @@
+*.gguf
+models/
+*.log
+*.pid
+muse.env
+bench/results.jsonl
+bench/*_output.md
+bench/long_turn1_answer.md
+__pycache__/

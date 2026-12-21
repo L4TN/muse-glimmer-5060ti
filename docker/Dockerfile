@@ -1,0 +1,67 @@
+# Betelgeuse Glimmer engine (packed MT12 weights + DFlash-2 + BasinKV) for NVIDIA Blackwell (RTX 50, sm_120).
+# Self-contained: clones Betelgeuse and BasinKV at pinned commits. No model weights inside the image.
+#
+#   docker build -t betelgeuse-glimmer:sm120 docker/
+#   docker build --build-arg CUDA_ARCH="86;120" -t betelgeuse-glimmer:sm86-sm120 docker/   # fat binary
+#
+ARG CUDA_VERSION=13.3.1
+
+FROM nvidia/cuda:${CUDA_VERSION}-devel-ubuntu24.04 AS build
+ARG CUDA_ARCH=120
+ARG BETELGEUSE_REPO=https://github.com/Betelgeuse-AI/Betelgeuse.git
+ARG BETELGEUSE_REF=6ead97b5e6b67db10d8ab7ef3e816b1d69bc1b8b
+ARG BASINKV_REPO=https://github.com/zellige-ai/basinkv.git
+# Commit required by tools/server/glimmer/CMakeLists.txt (it checks three source SHA-256 hashes).
+ARG BASINKV_REF=b57cbb9e32d259c71356d2ab4ae47db08f2a8854
+ARG BUILD_JOBS=4
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        build-essential cmake ninja-build git ccache libssl-dev pkg-config python3 ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN set -eux; \
+    for spec in "Betelgeuse ${BETELGEUSE_REPO} ${BETELGEUSE_REF}" "basinkv ${BASINKV_REPO} ${BASINKV_REF}"; do \
+      set -- $spec; git init -q /src/$1; git -C /src/$1 remote add origin $2; \
+      git -C /src/$1 fetch -q --depth 1 origin $3; git -C /src/$1 checkout -q FETCH_HEAD; \
+    done
+
+WORKDIR /src/Betelgeuse
+
+# The only source change. Upstream refuses any GPU that is not exactly compute capability 8.6
+# ("Glimmer requires an idle 12 GiB SM86 device"). Accept >= 8.6 instead; kernels, memory budgets
+# and profiles are untouched. Fails the build if upstream changes that line.
+RUN grep -q 'prop.major != 8 || prop.minor != 6' tools/server/glimmer/glimmer.cu \
+ && sed -i 's/prop.major != 8 || prop.minor != 6/(prop.major * 10 + prop.minor) < 86/' tools/server/glimmer/glimmer.cu \
+ && grep -n '(prop.major \* 10 + prop.minor) < 86' tools/server/glimmer/glimmer.cu
+
+# ggml-cuda rewrites 120 -> 120a (Blackwell FP4 tensor cores) on its own.
+RUN --mount=type=cache,target=/root/.cache/ccache \
+    cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+      -DGGML_CUDA=ON "-DCMAKE_CUDA_ARCHITECTURES=${CUDA_ARCH}" \
+      -DGGML_CCACHE=ON -DLLAMA_BUILD_IS_DEV=OFF \
+      -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
+      -DCMAKE_CUDA_COMPILER_LAUNCHER=ccache \
+      -DBEL_GLIMMER_BASINKV=/src/basinkv \
+ && cmake --build build -j${BUILD_JOBS} --target llama-server llama-cli bel-monitor
+
+RUN mkdir -p /opt/betelgeuse/bin /opt/betelgeuse/scripts /opt/betelgeuse/licenses \
+ && cp -a build/bin/bel-server build/bin/bel-cli build/bin/bel-monitor /opt/betelgeuse/bin/ \
+ && find build -name '*.so*' -exec cp -a {} /opt/betelgeuse/bin/ \; \
+ && cp -a scripts/glimmer /opt/betelgeuse/scripts/ \
+ && cp -a LICENSE /opt/betelgeuse/licenses/LICENSE.Betelgeuse \
+ && cp -a /src/basinkv/LICENSE /opt/betelgeuse/licenses/LICENSE.BasinKV \
+ && git rev-parse HEAD > /opt/betelgeuse/BETELGEUSE_COMMIT \
+ && git -C /src/basinkv rev-parse HEAD > /opt/betelgeuse/BASINKV_COMMIT
+
+FROM nvidia/cuda:${CUDA_VERSION}-runtime-ubuntu24.04
+ENV DEBIAN_FRONTEND=noninteractive
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        libgomp1 libssl3 curl python3 ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=build /opt/betelgeuse /opt/betelgeuse
+ENV PATH=/opt/betelgeuse/bin:$PATH \
+    LD_LIBRARY_PATH=/opt/betelgeuse/bin:$LD_LIBRARY_PATH
+EXPOSE 18080
+ENTRYPOINT ["bel-server"]
+CMD ["--help"]
