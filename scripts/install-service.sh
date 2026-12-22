@@ -20,7 +20,7 @@ mkdir -p "$MUSE_HOME"
 
 sudo tee /etc/systemd/system/muse.service >/dev/null <<EOF
 [Unit]
-Description=Muse Glimmer 1.5 30B (Betelgeuse Glimmer) on 127.0.0.1
+Description=Muse Glimmer 1.5 30B (Betelgeuse, OpenAI API on port 18080)
 After=docker.service network-online.target
 Requires=docker.service
 ${CONFLICTS:+Conflicts=$CONFLICTS}

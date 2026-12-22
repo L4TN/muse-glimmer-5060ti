@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Start muse.service and wait until the OpenAI-compatible API answers.
-#   MUSE_TRACE=1 ./scripts/start-muse.sh   -> one run with --glimmer-trace (round timing / acceptance in the log)
+#   MUSE_TRACE=1 ./scripts/start-muse.sh   -> glimmer profile only: one run with --glimmer-trace (round timing in the log)
 set -euo pipefail
 MUSE_HOME="${MUSE_HOME:-$HOME/llm-muse}"
 PORT="${MUSE_PORT:-18080}"

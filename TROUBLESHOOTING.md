@@ -1,6 +1,6 @@
 # Problemas encontrados e soluções
 
-Todos estes erros aconteceram de verdade na instalação de referência (Windows 11 + WSL2 + RTX 5060 Ti). Estão na ordem em que aparecem num setup do zero.
+Todos estes erros aconteceram de verdade na instalação de referência (Windows 11 + WSL2 + RTX 5060 Ti). Os itens 1 a 11 estão na ordem em que aparecem num setup do zero. Os itens 2, 8, 8b, 8c e 8d só valem para o perfil antigo (`MUSE_PROFILE=glimmer`); os itens 12 a 16 vieram com o perfil `gsq`.
 
 ## 1. WSL2 não inicia: `HCS_E_HYPERV_NOT_INSTALLED`
 
@@ -142,6 +142,40 @@ Sintomas: `unexpected EOF while looking for matching '"'`, ou o PowerShell tenta
 
 **Solução:** `scripts/windows/start-muse.ps1` mantém um keepalive headless (`conhost --headless wsl.exe … sleep infinity`), e `install-logon-task.ps1` faz isso no logon.
 
+## 12. Fica lento ou cai com a VRAM quase cheia (perfil `gsq`)
+
+**Causa:** o perfil `gsq` põe tudo na GPU. Com 256K de contexto e a área de trabalho do Windows aberta, medimos 15,5 a 15,9 GB usados de 16,3 GB. Um jogo ou navegador pesado pode tomar o que sobra.
+
+**Solução:** feche o que usa a GPU ou reduza o contexto em `~/llm-muse/muse.env`. Pelas contas do KV em 8 bits, `MUSE_CTX=131072` libera cerca de 0,9 GB.
+
+## 13. Carga lenta ou `Cannot allocate memory` lendo o modelo de `/mnt/c` ou `/mnt/d`
+
+**Causa:** o WSL2 acessa os discos do Windows por 9p. No setup de referência ele leu o D: a ~147 MB/s, contra 542 MB/s de dentro da distro. Com outro modelo segurando RAM pinned, um `sha256sum` em `/mnt/d` falhou com `Cannot allocate memory`, com os arquivos intactos.
+
+**Solução:** guarde o modelo dentro da distro (`~/llm-muse/models`). A partida do servidor caiu de 116 s para 59 s.
+
+## 14. GSQ-RCO no BlackwellXceed-Dense (`bxd`): carrega, mas fica lento
+
+**Sintoma:** com o `bxd` 0.3.0 o modelo cabe com 256K, mas o decode fica em ~15 tok/s em código, com ~350 ms por rodada de verificação.
+
+**Causa:** para formatos GGML, com 16 tokens por rodada, o `bxd` expande todos os pesos para FP16 na VRAM a cada rodada. Abaixo de 16 ele usa um GEMV que também ficou lento aqui. Os formatos próprios dele (NVFP4/VTQ) não passam por esse caminho.
+
+**O que tentamos:** expandir em fatias de 6 MB, que cabem no cache L2, levou uma sonda curta de 13,6 para 26,1 tok/s. Continua muito abaixo do Betelgeuse.
+
+**Solução:** rode o GSQ-RCO no Betelgeuse. No `bxd`, use os pesos Win16G do autor.
+
+## 15. O `bxd` recusa o draft da ISTA
+
+**Causa:** os nomes não batem. O `bxd` procura `dflash.target_layer_ids`, `hidden_norm.weight` e `attn_conv_base.weight`; o arquivo da ISTA traz `dflash.target_layers`, `enc.output_norm.weight` e `attn_conv_base`. Conclusão pela leitura do código e do cabeçalho; não chegamos a rodar essa combinação.
+
+**Solução:** no `bxd`, use o draft NVFP4 do autor. No Betelgeuse, o da ISTA funciona direto.
+
+## 16. O chat não abre em outro aparelho da rede
+
+**Causa:** por padrão o servidor só escuta em `127.0.0.1`, e o WSL2 em modo NAT não recebe conexões da rede local.
+
+**Solução:** `MUSE_HOST=0.0.0.0` no `muse.env`, `networkingMode=mirrored` no `.wslconfig` e uma regra de firewall limitada à sua sub-rede. **Não há senha por padrão**: qualquer um na rede poderá usar o modelo. Para exigir uma chave, use `MUSE_EXTRA="--api-key SUA_CHAVE"`. O acesso a partir de outro aparelho ainda não foi confirmado no setup de referência.
+
 ## Dependências e arquivos extras (além do que a doc upstream lista)
 
 | Item | Onde | Por quê |
@@ -156,5 +190,5 @@ Sintomas: `unexpected EOF while looking for matching '"'`, ou o PowerShell tenta
 | Docker Engine + NVIDIA Container Toolkit | `scripts/setup-wsl2-ubuntu.sh` | GPU no container. O CUDA Toolkit **não** vai no host |
 | `huggingface_hub` + `hf_xet` (venv) | `scripts/download-model.sh` | CLI `hf` sem mexer no Python do sistema |
 | `systemd=true` no `/etc/wsl.conf` | WSL2 | `muse.service` e Docker como serviço |
-| `.wslconfig` `memory=12–13GB` | Windows | a partida em 256K pede ~7,1 GiB livres |
+| `.wslconfig` `memory=12–13GB` | Windows | o perfil `glimmer` em 256K pede ~7,1 GiB livres; o `gsq` foi testado com 13 GB |
 | Keepalive / tarefa de logon | `scripts/windows/` | manter o WSL2 vivo |
