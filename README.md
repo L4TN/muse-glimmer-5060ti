@@ -1,147 +1,77 @@
-# Muse Glimmer 1.5 30B a ~110 tok/s com 256K de contexto numa RTX 5060 Ti 16 GB
+# Um modelo de 30B com 256K de contexto numa RTX 5060 Ti de 16 GB
 
-**English summary:** Muse Glimmer 1.5 30B with 256K context on a single RTX 5060 Ti 16 GB, about 113 tok/s on code, 82 on reasoning and 35 on prose at temperature 1.0 (it was 65 / 54 / 24 with our previous setup). All model layers and the draft sit in VRAM. The recipe is [ISTA-DASLab's GSQ-RCO IQ3_XXS](https://huggingface.co/ISTA-DASLab/Muse-Glimmer-1.5-30B-GSQ-RCO-GGUF) + DFlash-2 on [Betelgeuse](https://github.com/Betelgeuse-AI/Betelgeuse), in Docker on Linux or WSL2. It serves an OpenAI-compatible API and a web chat. Everything below is in Portuguese; the commands work as they are.
+**O Muse Glimmer 1.5 30B pesa 53 GB no formato original, e a Meta indica placas de 24 a 32 GB até para as versões de 4 bits. Aqui ele roda numa placa de 16 GB, num PC comum, a até 113 tokens por segundo.**
 
-## O resultado
+| Código | Raciocínio | Prosa | Contexto |
+|:---:|:---:|:---:|:---:|
+| **113 tok/s** | **82 tok/s** | **35 tok/s** | **256K tokens** |
 
-Mesma placa, mesmos prompts, `temperature 1.0 / top_p 0.95 / top_k 64`, mediana de 3 execuções. A linha do novo padrão é a mediana de 4 medições dessas, feitas em momentos diferentes:
+Tudo local: sem nuvem, sem assinatura e sem mandar seu código para ninguém. As 52 camadas do modelo, o draft e o contexto inteiro ficam na VRAM. Em ~204 mil tokens de texto, ele achou 3 de 3 informações escondidas.
 
-| Configuração | Código | Raciocínio | Prosa | Contexto |
-|---|---|---|---|---|
-| Padrão antigo deste repo (FQ4-G256, modo Glimmer) | 65,5 tok/s | 54,1 | 23,8 | 256K |
-| bxd + Win16G | 107,0 | 81,3 | 35,7 | 32K |
-| **GSQ-RCO + DFlash-2 no Betelgeuse (novo padrão)** | **113,3** | **82,0** | **34,7** | **256K** |
-| Ganho sobre o antigo | **+73%** | **+52%** | **+46%** | igual |
+> **In English:** a 30B dense model with 256K context on a single 16 GB RTX 5060 Ti, at 113 tok/s on code, 82 on reasoning and 35 on prose. On Meta's own DeepSWE v1.1 run the original model scores 74.1%, level with Claude Opus 5 and above Opus 4.8. One Docker image, an OpenAI-compatible API and a web chat.
 
-- **Por que ficou mais rápido:** o modelo antigo não cabia inteiro na placa e copiava pesos da RAM pela PCIe a cada rodada. O GSQ-RCO IQ3_XXS ocupa 9,9 GB, então as camadas, o draft e o KV de 256K ficam na VRAM. Só a tabela de embeddings fica na RAM.
-- **Qualidade:** a ISTA-DASLab mede 99,7% do desempenho do modelo original no IQ3_XXS (média de AIME25, GPQA-D e LCB). Esse número é deles. Aqui fizemos só uma checagem rápida, que passou: 8 de 8 perguntas, chamada de ferramenta e uma chave achada em ~107 mil tokens.
-- **Contexto longo:** achou 3 de 3 chaves em ~204 mil tokens. **A contrapartida é a leitura a frio:** ~674 tok/s, ou 5 min para esse texto, o dobro do tempo do perfil antigo. No turno seguinte, com o texto em cache, a resposta começa em 2,4 s.
-- **Código longo:** num DTO Java de ~5.400 tokens, 197 tok/s na fase de código, contra 135 no padrão antigo.
-- **Limites:** rodadas iguais variam 10–15%; nas 4 medições, código ficou entre 106 e 116 tok/s e raciocínio entre 74 e 92. É uma máquina só, com Ryzen 5 5500, PCIe 3.0 x8 e memória da GPU com overclock de +2000. Tabelas, método e o que não funcionou estão em [`RESULTS.md`](RESULTS.md).
+## Nível de Opus em programação, dentro de casa
 
-## Requisitos
+No DeepSWE v1.1, que mede agentes resolvendo tarefas longas de engenharia em repositórios reais, o Muse passa o Claude Opus 4.8, de maio de 2026, e empata com o Opus 5:
 
-| Item | Precisa | Observação |
+| Modelo | DeepSWE v1.1 | Pesos |
+|---|:---:|---|
+| **Muse Glimmer 1.5 30B** (xhigh) | **74,1%** | **abertos: você baixa e roda** |
+| Claude Opus 5 (max) | 74% ± 4 | fechados, só na nuvem |
+| Claude Opus 4.8 (max) | 59% ± 2 | fechados, só na nuvem |
+
+<sub>Muse: [medido pela Meta](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B) com os pesos originais. Opus: [ranking oficial do DeepSWE](https://deepswe.datacurve.ai/). Todos com o mini-swe-agent. Aqui roda a versão de 3 bits, que mantém 99,7% da nota do original [nos testes da ISTA-DASLab](https://huggingface.co/ISTA-DASLab/Muse-Glimmer-1.5-30B-GSQ-RCO-GGUF); não repetimos o DeepSWE com ela. O empate é em programação: em inteligência geral, os Opus atuais seguem bem à frente. [Detalhes da comparação](DETAIL.md#comparação-com-o-claude-opus).</sub>
+
+## O PC que faz isso
+
+Nenhuma peça de servidor, e a placa ainda trabalha num barramento duas gerações abaixo do dela:
+
+| Peça | Modelo | Barramento |
 |---|---|---|
-| GPU | RTX 50 com 16 GB | Testado só na RTX 5060 Ti. O servidor usa ~14,8 GB: deixe ~15 GB livres |
-| Driver | 580+ (Linux) / 620+ (Windows) | No WSL2 vale o driver do Windows. Nunca instale driver Linux dentro do WSL2 |
-| RAM | 16 GB | Testado com `memory=13GB` no WSL2 |
-| Disco | ~25 GB livres | 14,3 GB de modelo + imagem Docker |
-| Windows | Virtualização ligada na BIOS (AMD **SVM** / Intel **VT-x**) | Sem isso o WSL2 falha com `HCS_E_HYPERV_NOT_INSTALLED` |
+| **GPU** | NVIDIA GeForce RTX 5060 Ti, 16 GB GDDR7, 180 W | placa PCIe 5.0 x8, **rodando em PCIe 3.0 x8** (~7,9 GB/s) |
+| **CPU** | AMD Ryzen 5 5500, 6 núcleos / 12 threads | PCIe 3.0, o limite do sistema |
+| **Placa-mãe** | ASUS TUF Gaming B550M-Plus | AM4, chipset B550 |
+| **RAM** | 16 GB (2x 8 GB) DDR4-2400 | dois canais, ~38 GB/s |
+| **SSD do sistema e do modelo** | LITEON CV8 256 GB | SATA 6 Gb/s |
+| **SSD de dados** | WD Green 2 TB | SATA 6 Gb/s |
+| **Sistema** | Windows 11 Pro + WSL2 (Ubuntu 24.04) + Docker | |
 
-Feche outros servidores de LLM, jogos e programas que usam a GPU. A folga de VRAM é pequena.
+A memória da GPU está com overclock de +2000.
 
-## Instalação
+## A receita
 
-### Windows 11: preparar o WSL2 (uma vez)
+| | Escolha | Por quê |
+|---|---|---|
+| **Modelo** | [Muse Glimmer 1.5 30B](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B), da Meta | 30B denso, aberto, feito para código e agentes |
+| **Compressão** | [GSQ-RCO IQ3_XXS](https://huggingface.co/ISTA-DASLab/Muse-Glimmer-1.5-30B-GSQ-RCO-GGUF), da ISTA-DASLab | leva o modelo de 53 GB para 9,9 GB na GPU |
+| **Motor** | [Betelgeuse](https://github.com/Betelgeuse-AI/Betelgeuse), baseado no llama.cpp | o mais rápido com 256K entre os que testamos |
+| **Acelerador** | DFlash-2 | um modelo menor propõe até 15 tokens por vez e o grande confere |
 
-```powershell
-wsl --install -d Ubuntu-24.04
-```
+Contra a nossa primeira versão, na mesma placa e com o mesmo contexto: **+73% em código, +52% em raciocínio e +46% em prosa.**
 
-Num host de 16 GB, crie `%UserProfile%\.wslconfig`, rode `wsl --shutdown` e continue **dentro do Ubuntu**:
+## Rode você também
 
-```ini
-[wsl2]
-memory=13GB
-swap=4GB
-```
-
-### Ubuntu (WSL2 ou nativo)
+Com Ubuntu (nativo ou no WSL2) e uma RTX 50 de 16 GB:
 
 ```bash
 mkdir -p ~/llm-muse && cd ~/llm-muse
 git clone https://github.com/L4TN/muse-glimmer-5060ti.git && cd muse-glimmer-5060ti
-
-./scripts/setup-wsl2-ubuntu.sh             # Docker + NVIDIA Container Toolkit (abra um shell novo depois)
+./scripts/setup-wsl2-ubuntu.sh        # Docker + suporte à GPU; abra um shell novo depois
 docker pull ghcr.io/l4tn/muse-glimmer-5060ti:sm120
 docker tag ghcr.io/l4tn/muse-glimmer-5060ti:sm120 betelgeuse-glimmer:sm120
-# ...ou compile você mesmo: docker build -t betelgeuse-glimmer:sm120 docker/
-
-./scripts/download-model.sh                # GSQ-RCO IQ3_XXS + draft, 14,3 GB, com SHA-256
-./scripts/install-service.sh --enable      # sobe junto com a distro
-./scripts/start-muse.sh                    # espera ficar pronto (~1 min)
+./scripts/download-model.sh           # 14,3 GB, com hash conferido
+./scripts/install-service.sh --enable && ./scripts/start-muse.sh
 ```
 
-Abra **http://127.0.0.1:18080/** para o chat, ou aponte seu cliente para `http://127.0.0.1:18080/v1`.
+Abra **http://127.0.0.1:18080/** e converse, ou aponte seu agente de código para `http://127.0.0.1:18080/v1`. No Windows, veja antes a [preparação do WSL2](DETAIL.md#windows-11-preparar-o-wsl2-uma-vez).
 
-### Subir junto com o Windows
+## Quer os detalhes?
 
-No PowerShell do Windows, na pasta `scripts\windows` do clone (`\\wsl.localhost\Ubuntu-24.04\home\<usuario>\llm-muse\muse-glimmer-5060ti\scripts\windows`):
-
-```powershell
-.\install-logon-task.ps1   # liga o WSL2 no logon e o mantém vivo
-.\start-muse.ps1           # sobe agora
-.\stop-muse.ps1            # para (-ReleaseWsl libera a RAM do WSL2)
-```
-
-## Usar num agente de código
-
-| Campo | Valor |
+| | |
 |---|---|
-| Base URL | `http://127.0.0.1:18080/v1` |
-| Model ID | `Muse-Glimmer-1.5-30B` |
-| API key | qualquer uma |
-| Amostragem | `temperature 1.0`, `top_p 0.95`, `top_k 64` |
-| Raciocínio | `reasoning_effort` de `low` a `xhigh`; `none` desliga |
-
-Mantenha o mesmo system prompt durante a sessão: o servidor reaproveita prefixos idênticos.
-
-## Configuração
-
-`scripts/muse-run.sh` lê `~/llm-muse/muse.env`, que é opcional e não vai para o Git:
-
-| Variável | Padrão | Para quê |
-|---|---|---|
-| `MUSE_PROFILE` | `gsq` | `glimmer` volta ao modelo antigo |
-| `MUSE_CTX` | `262144` | reduza se faltar VRAM (`131072` libera ~0,9 GB, pelas contas do KV) |
-| `MUSE_HOST` | `127.0.0.1` | `0.0.0.0` abre para a rede, **sem senha** (veja o item 16 do [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md)) |
-| `MUSE_PORT` | `18080` | |
-| `MUSE_SAMPLING` | `--temp 1.0 --top-p 0.95 --top-k 64` | padrão quando o cliente não manda |
-| `MUSE_EXTRA` | vazio | flags extras do `bel-server` |
-| `MUSE_MEM_LIMIT` | `11g` | teto de RAM do contêiner |
-| `GSQ_FILE` | `…-IQ3_XXS.gguf` | outro arquivo GSQ-RCO da ISTA, baixado à parte |
-| `GSQ_NMAX` | `15` | tokens por rodada do draft; 7 e 10 foram piores em código |
-| `GSQ_CACHE_RAM` | `2048` | cache de prompts na RAM, em MiB |
-
-### Perfil antigo: `glimmer`
-
-Usa o FQ4-G256 no modo Glimmer do Betelgeuse. Fica como opção para placas de 12 GB, que é o alvo do upstream, e para contexto acima de 256K. Aqui ele só foi medido na placa de 16 GB.
-
-```bash
-./scripts/download-model.sh glimmer
-echo 'MUSE_PROFILE=glimmer' >> ~/llm-muse/muse.env && ./scripts/start-muse.sh
-```
-
-Variáveis dele: `MUSE_MODE` (`agent`, `da2`, `base`) e `MUSE_DRAFT`. Os três patches do Dockerfile só servem para esse perfil: dois liberam o modo Glimmer em GPUs Blackwell e um usa a VRAM extra das placas de 16 GB. Guia completo: [`docs/PROMPT-glimmer-fq4.md`](docs/PROMPT-glimmer-fq4.md).
-
-## Medir na sua máquina
-
-```bash
-python3 bench/sanity.py teste 26000                    # respostas, ferramenta e busca em ~26K tokens
-python3 bench/speed.py teste                           # a tabela do topo, ~1 a 2 min
-python3 bench/bench_muse.py all --long-tokens 220000   # validação longa, vários minutos
-```
-
-Mediu em outra placa? Abra uma issue com a saída do `speed.py` e o modelo da GPU.
-
-## O que há aqui
-
-| Arquivo | Conteúdo |
-|---|---|
+| [`DETAIL.md`](DETAIL.md) | requisitos, instalação completa, configuração, limites e créditos |
 | [`RESULTS.md`](RESULTS.md) | todas as medições, inclusive o que não funcionou |
-| [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md) | os erros que apareceram, com causa e solução |
-| [`PROMPT.md`](PROMPT.md) | o guia em formato de prompt, para um agente de IA montar tudo |
-| `docker/`, `scripts/`, `bench/` | imagem, operação e benchmarks |
+| [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md) | erros que apareceram, com causa e solução |
+| [`PROMPT.md`](PROMPT.md) | entregue a um agente de IA e ele monta tudo |
 
-## Créditos e licenças
-
-O ganho vem do trabalho destes projetos. Este repositório junta, testa e documenta:
-
-- [ISTA-DASLab](https://huggingface.co/ISTA-DASLab/Muse-Glimmer-1.5-30B-GSQ-RCO-GGUF): quantização GSQ-RCO e o draft em GGUF (Apache-2.0).
-- [Betelgeuse](https://github.com/Betelgeuse-AI/Betelgeuse) (MIT), baseado no llama.cpp: o motor, com DFlash-2.
-- [BasinKV](https://github.com/zellige-ai/basinkv) (Apache-2.0) e [Betelgeuse-AI](https://huggingface.co/Betelgeuse-AI/Muse-Glimmer-1.5-30B-Betelgeuse-GGUF): perfil `glimmer`.
-- [BlackwellXceed-Dense](https://github.com/wjsghk7664/BlackwellXceed-Dense): o `bxd`, usado na comparação.
-- Meta: o modelo Muse Glimmer 1.5, sujeito também à `USAGE_POLICY.md` dela.
-
-Scripts e documentação deste repositório: MIT. Não há pesos nem código dos motores aqui.
+<sub>Velocidades: mediana de 4 medições em 2026-12-22, `temperature 1.0`; rodadas iguais variam 10–15%. Obrigado a Meta, ISTA-DASLab e Betelgeuse, que fizeram as peças; este repositório junta, mede e documenta. Scripts e documentação: MIT.</sub>
