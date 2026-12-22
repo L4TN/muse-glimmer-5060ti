@@ -81,6 +81,28 @@ wsl -d Ubuntu-24.04 --cd "C:\caminho\do\projeto" -- bash -lc pi
 
 > **Atenção:** o Pi roda comandos e altera arquivos **sem pedir confirmação**. Use em uma pasta com Git ou com cópia. [Mais sobre o Pi](DETAIL.md#agente-de-código-pi--oppi).
 
+## No dia a dia
+
+Do PowerShell. Dentro do Ubuntu, são os mesmos comandos sem o `wsl -d Ubuntu-24.04 --`, com `curl` no lugar de `curl.exe`.
+
+```powershell
+# ligar (ou reiniciar) e esperar ficar pronto; leva de 30 s a pouco mais de 1 min
+wsl -d Ubuntu-24.04 -- ~/llm-muse/muse-glimmer-5060ti/scripts/start-muse.sh
+
+# parar e liberar a GPU
+wsl -d Ubuntu-24.04 -- sudo systemctl stop muse
+
+# ver o que ele está fazendo, ao vivo (Ctrl+C sai sem parar o Muse)
+wsl -d Ubuntu-24.04 -- tail -f ~/llm-muse/bel-server.log
+
+# está pronto? deve responder {"status":"ok"}
+curl.exe http://127.0.0.1:18080/health
+```
+
+No log, `processing task` é um pedido chegando e o `tokens per second` da linha `eval time` é a velocidade da resposta, mostrada quando ela termina.
+
+No Windows, o WSL2 desliga quando nada o está usando e leva o Muse junto. Para ele ficar no ar e subir com o Windows, [instale a tarefa de logon](DETAIL.md#instalação).
+
 ## Quer entender?
 
 [`DETAIL.md`](DETAIL.md) explica como o modelo cabe em 16 GB, cada flag do motor, as medições, como conferir na sua máquina e os problemas comuns. [`PROMPT.md`](PROMPT.md) você entrega a um agente de IA para ele montar tudo.
