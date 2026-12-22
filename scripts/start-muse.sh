@@ -1,15 +1,9 @@
 #!/usr/bin/env bash
 # Start muse.service and wait until the OpenAI-compatible API answers.
-#   MUSE_TRACE=1 ./scripts/start-muse.sh   -> glimmer profile only: one run with --glimmer-trace (round timing in the log)
 set -euo pipefail
 MUSE_HOME="${MUSE_HOME:-$HOME/llm-muse}"
 PORT="${MUSE_PORT:-18080}"
 LOG="$MUSE_HOME/bel-server.log"
-if [ "${MUSE_TRACE:-0}" = "1" ]; then
-  grep -q -- '--glimmer-trace' "$MUSE_HOME/muse.env" 2>/dev/null || echo 'MUSE_EXTRA="--glimmer-trace"' >> "$MUSE_HOME/muse.env"
-else
-  [ -f "$MUSE_HOME/muse.env" ] && sed -i '/--glimmer-trace/d' "$MUSE_HOME/muse.env"
-fi
 sudo systemctl restart muse.service
 echo -n "waiting for http://127.0.0.1:$PORT/health "
 for _ in $(seq 1 300); do

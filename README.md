@@ -6,9 +6,9 @@
 |:---:|:---:|:---:|:---:|
 | **113 tok/s** | **82 tok/s** | **35 tok/s** | **256K tokens** |
 
-Tudo local: sem nuvem, sem assinatura e sem mandar seu código para ninguém. As 52 camadas do modelo, o draft e o contexto inteiro ficam na VRAM. Em ~204 mil tokens de texto, ele achou 3 de 3 informações escondidas.
+Tudo local: sem nuvem, sem assinatura e sem mandar seu código para ninguém. As 52 camadas do modelo, o draft e o contexto inteiro ficam na VRAM. Em ~219 mil tokens de texto, ele achou 3 de 3 informações escondidas.
 
-> **In English:** a 30B dense model with 256K context on a single 16 GB RTX 5060 Ti, at 113 tok/s on code, 82 on reasoning and 35 on prose. On Meta's own DeepSWE v1.1 run the original model scores 74.1%, level with Claude Opus 5 and above Opus 4.8. One Docker image, an OpenAI-compatible API and a web chat.
+> **In English:** a 30B dense model with 256K context on a single 16 GB RTX 5060 Ti, at 113 tok/s on code, 82 on reasoning and 35 on prose. On Meta's own DeepSWE v1.1 run the original model scores 74.1%, level with Claude Opus 5 and above Opus 4.8. One Docker image, an OpenAI-compatible API, a web chat and a coding agent (Pi + oppi).
 
 ## Nível de Opus em programação, dentro de casa
 
@@ -20,7 +20,7 @@ No DeepSWE v1.1, que mede agentes resolvendo tarefas longas de engenharia em rep
 | Claude Opus 5 (max) | 74% ± 4 | fechados, só na nuvem |
 | Claude Opus 4.8 (max) | 59% ± 2 | fechados, só na nuvem |
 
-<sub>Muse: [medido pela Meta](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B) com os pesos originais. Opus: [ranking oficial do DeepSWE](https://deepswe.datacurve.ai/). Todos com o mini-swe-agent. Aqui roda a versão de 3 bits, que mantém 99,7% da nota do original [nos testes da ISTA-DASLab](https://huggingface.co/ISTA-DASLab/Muse-Glimmer-1.5-30B-GSQ-RCO-GGUF); não repetimos o DeepSWE com ela. O empate é em programação: em inteligência geral, os Opus atuais seguem bem à frente. [Detalhes da comparação](DETAIL.md#comparação-com-o-claude-opus).</sub>
+<sub>Muse: [medido pela Meta](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B) com os pesos originais. Opus: [ranking oficial do DeepSWE](https://deepswe.datacurve.ai/). Aqui roda a versão de 3 bits, e não repetimos o DeepSWE com ela. O empate é em programação: em inteligência geral, os Opus atuais seguem bem à frente. [O que essa comparação não diz](DETAIL.md#comparação-com-o-claude-opus).</sub>
 
 ## O PC que faz isso
 
@@ -46,12 +46,13 @@ A memória da GPU está com overclock de +2000.
 | **Compressão** | [GSQ-RCO IQ3_XXS](https://huggingface.co/ISTA-DASLab/Muse-Glimmer-1.5-30B-GSQ-RCO-GGUF), da ISTA-DASLab | leva o modelo de 53 GB para 9,9 GB na GPU |
 | **Motor** | [Betelgeuse](https://github.com/Betelgeuse-AI/Betelgeuse), baseado no llama.cpp | o mais rápido com 256K entre os que testamos |
 | **Draft** | [DFlash-2 `dflash-Muse-Glimmer-1.5-30B-Q4_K`](https://huggingface.co/ISTA-DASLab/Muse-Glimmer-1.5-30B-GSQ-RCO-GGUF), 1,65 GB | o draft oficial da Meta, em GGUF pela ISTA-DASLab: propõe até 15 tokens por vez e o modelo grande confere |
-
-Contra a nossa primeira versão, na mesma placa e com o mesmo contexto: **+73% em código, +52% em raciocínio e +46% em prosa.**
+| **Agente** | [Pi](https://github.com/earendil-works/pi) + [oppi](https://github.com/huggingface/oppi), da Hugging Face | lê, edita e roda código no seu projeto |
 
 ## Rode você também
 
-Com Ubuntu (nativo ou no WSL2) e uma RTX 50 de 16 GB:
+Com Ubuntu (nativo ou no WSL2) e uma RTX 50 de 16 GB. No Windows, veja antes a [preparação do WSL2](DETAIL.md#instalação).
+
+**1. O modelo:**
 
 ```bash
 mkdir -p ~/llm-muse && cd ~/llm-muse
@@ -63,15 +64,25 @@ docker tag ghcr.io/l4tn/muse-glimmer-5060ti:sm120 betelgeuse-glimmer:sm120
 ./scripts/install-service.sh --enable && ./scripts/start-muse.sh
 ```
 
-Abra **http://127.0.0.1:18080/** e converse, ou aponte seu agente de código para `http://127.0.0.1:18080/v1`. No Windows, veja antes a [preparação do WSL2](DETAIL.md#windows-11-preparar-o-wsl2-uma-vez).
+Abra **http://127.0.0.1:18080/** para conversar. A API compatível com OpenAI fica em `http://127.0.0.1:18080/v1`.
 
-## Quer os detalhes?
+**2. O agente de código:**
 
-| | |
-|---|---|
-| [`DETAIL.md`](DETAIL.md) | requisitos, instalação completa, configuração, limites e créditos |
-| [`RESULTS.md`](RESULTS.md) | todas as medições, inclusive o que não funcionou |
-| [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md) | erros que apareceram, com causa e solução |
-| [`PROMPT.md`](PROMPT.md) | entregue a um agente de IA e ele monta tudo |
+```bash
+cd ~/llm-muse/muse-glimmer-5060ti
+./scripts/install-pi.sh               # Node, Pi e oppi em versões fixas, sem sudo
+```
 
-<sub>Velocidades: mediana de 4 medições em 2026-12-22, `temperature 1.0`; rodadas iguais variam 10–15%. Obrigado a Meta, ISTA-DASLab e Betelgeuse, que fizeram as peças; este repositório junta, mede e documenta. Scripts e documentação: MIT.</sub>
+Abra um shell novo, entre na pasta do seu projeto e rode `pi`. Do PowerShell, sem abrir o Ubuntu:
+
+```powershell
+wsl -d Ubuntu-24.04 --cd "C:\caminho\do\projeto" -- bash -lc pi
+```
+
+> **Atenção:** o Pi roda comandos e altera arquivos **sem pedir confirmação**. Use em uma pasta com Git ou com cópia. [Mais sobre o Pi](DETAIL.md#agente-de-código-pi--oppi).
+
+## Quer entender?
+
+[`DETAIL.md`](DETAIL.md) explica como o modelo cabe em 16 GB, cada flag do motor, as medições, como conferir na sua máquina e os problemas comuns. [`PROMPT.md`](PROMPT.md) você entrega a um agente de IA para ele montar tudo.
+
+<sub>Velocidades: mediana de 4 medições em 2026-12-22, `temperature 1.0`; rodadas iguais variam 10–15%. Obrigado a Meta, ISTA-DASLab, Betelgeuse, Pi e Hugging Face, que fizeram as peças; este repositório junta, mede e documenta. Scripts e documentação: MIT.</sub>

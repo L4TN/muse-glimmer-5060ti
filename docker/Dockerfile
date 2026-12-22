@@ -1,6 +1,8 @@
 # Betelgeuse Glimmer engine (packed MT12 weights + DFlash-2 + BasinKV) for NVIDIA Blackwell (RTX 50, sm_120).
 # Self-contained: clones Betelgeuse and BasinKV at pinned commits. No model weights inside the image.
 #
+# This repo runs bel-server in plain llama.cpp mode (scripts/muse-run.sh); the Glimmer patches stay so that
+# a local build matches the published image.
 #   docker build -t betelgeuse-glimmer:sm120 docker/
 #   docker build --build-arg CUDA_ARCH="86;120" -t betelgeuse-glimmer:sm86-sm120 docker/   # fat binary
 #
