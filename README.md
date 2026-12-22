@@ -45,7 +45,7 @@ A memória da GPU está com overclock de +2000.
 | **Modelo** | [Muse Glimmer 1.5 30B](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B), da Meta | 30B denso, aberto, feito para código e agentes |
 | **Compressão** | [GSQ-RCO IQ3_XXS](https://huggingface.co/ISTA-DASLab/Muse-Glimmer-1.5-30B-GSQ-RCO-GGUF), da ISTA-DASLab | leva o modelo de 53 GB para 9,9 GB na GPU |
 | **Motor** | [Betelgeuse](https://github.com/Betelgeuse-AI/Betelgeuse), baseado no llama.cpp | o mais rápido com 256K entre os que testamos |
-| **Acelerador** | DFlash-2 | um modelo menor propõe até 15 tokens por vez e o grande confere |
+| **Draft** | [DFlash-2 `dflash-Muse-Glimmer-1.5-30B-Q4_K`](https://huggingface.co/ISTA-DASLab/Muse-Glimmer-1.5-30B-GSQ-RCO-GGUF), 1,65 GB | o draft oficial da Meta, em GGUF pela ISTA-DASLab: propõe até 15 tokens por vez e o modelo grande confere |
 
 Contra a nossa primeira versão, na mesma placa e com o mesmo contexto: **+73% em código, +52% em raciocínio e +46% em prosa.**
 

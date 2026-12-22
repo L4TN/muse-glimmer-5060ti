@@ -15,9 +15,18 @@ Mesma placa, mesmos prompts, `temperature 1.0 / top_p 0.95 / top_k 64`, mediana 
 
 - **Por que ficou mais rápido:** o modelo antigo não cabia inteiro na placa e copiava pesos da RAM pela PCIe a cada rodada. O GSQ-RCO IQ3_XXS ocupa 9,9 GB, então as camadas, o draft e o KV de 256K ficam na VRAM. Só a tabela de embeddings fica na RAM.
 - **Qualidade:** a ISTA-DASLab mede 99,7% do desempenho do modelo original no IQ3_XXS (média de AIME25, GPQA-D e LCB). Esse número é deles. Aqui fizemos só uma checagem rápida, que passou: 8 de 8 perguntas, chamada de ferramenta e uma chave achada em ~107 mil tokens.
-- **Contexto longo:** achou 3 de 3 chaves em ~204 mil tokens. **A contrapartida é a leitura a frio:** ~674 tok/s, ou 5 min para esse texto, o dobro do tempo do perfil antigo. No turno seguinte, com o texto em cache, a resposta começa em 2,4 s.
+- **Contexto longo:** achou 3 de 3 chaves em ~204 mil tokens. **A contrapartida é a leitura a frio:** ~674 tok/s, ou 5 min para esse texto, o dobro do tempo da primeira versão. No turno seguinte, com o texto em cache, a resposta começa em 2,4 s.
 - **Código longo:** num DTO Java de ~5.400 tokens, 197 tok/s na fase de código, contra 135 no padrão antigo.
 - **Limites:** rodadas iguais variam 10–15%; nas 4 medições, código ficou entre 106 e 116 tok/s e raciocínio entre 74 e 92. É uma máquina só, com Ryzen 5 5500, PCIe 3.0 x8 e memória da GPU com overclock de +2000. Tabelas, método e o que não funcionou estão em [`RESULTS.md`](RESULTS.md).
+
+## Modelo e draft escolhidos
+
+| | Arquivo | Tamanho |
+|---|---|---|
+| **Modelo** | `Muse-Glimmer-1.5-30B-GSQ-RCO-IQ3_XXS.gguf` | 12,63 GB (9,94 GB na GPU) |
+| **Draft** | `dflash-Muse-Glimmer-1.5-30B-Q4_K.gguf` | 1,65 GB, todo na GPU |
+
+O draft é o DFlash-2 oficial da Meta ([`Muse-Glimmer-1.5-30B-assistant`](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-assistant)), convertido para GGUF em Q4_K pela ISTA-DASLab e publicado [junto com o modelo](https://huggingface.co/ISTA-DASLab/Muse-Glimmer-1.5-30B-GSQ-RCO-GGUF). Ele propõe até 15 tokens por rodada (`--spec-type draft-dflash2 --spec-draft-n-max 15`), com escolha greedy, e o modelo grande confere todos. Com 7 e 10 tokens, código e raciocínio ficaram mais lentos; os números estão em [`RESULTS.md`](RESULTS.md#ajuste-do-draft-gsq-rco-256k).
 
 ## Comparação com o Claude Opus
 
@@ -109,7 +118,6 @@ Mantenha o mesmo system prompt durante a sessão: o servidor reaproveita prefixo
 
 | Variável | Padrão | Para quê |
 |---|---|---|
-| `MUSE_PROFILE` | `gsq` | `glimmer` volta ao modelo antigo |
 | `MUSE_CTX` | `262144` | reduza se faltar VRAM (`131072` libera ~0,9 GB, pelas contas do KV) |
 | `MUSE_HOST` | `127.0.0.1` | `0.0.0.0` abre para a rede, **sem senha** (veja o item 16 do [`TROUBLESHOOTING.md`](TROUBLESHOOTING.md)) |
 | `MUSE_PORT` | `18080` | |
@@ -119,17 +127,6 @@ Mantenha o mesmo system prompt durante a sessão: o servidor reaproveita prefixo
 | `GSQ_FILE` | `…-IQ3_XXS.gguf` | outro arquivo GSQ-RCO da ISTA, baixado à parte |
 | `GSQ_NMAX` | `15` | tokens por rodada do draft; 7 e 10 foram piores em código |
 | `GSQ_CACHE_RAM` | `2048` | cache de prompts na RAM, em MiB |
-
-### Perfil antigo: `glimmer`
-
-Usa o FQ4-G256 no modo Glimmer do Betelgeuse. Fica como opção para placas de 12 GB, que é o alvo do upstream, e para contexto acima de 256K. Aqui ele só foi medido na placa de 16 GB.
-
-```bash
-./scripts/download-model.sh glimmer
-echo 'MUSE_PROFILE=glimmer' >> ~/llm-muse/muse.env && ./scripts/start-muse.sh
-```
-
-Variáveis dele: `MUSE_MODE` (`agent`, `da2`, `base`) e `MUSE_DRAFT`. Os três patches do Dockerfile só servem para esse perfil: dois liberam o modo Glimmer em GPUs Blackwell e um usa a VRAM extra das placas de 16 GB. Guia completo: [`docs/PROMPT-glimmer-fq4.md`](docs/PROMPT-glimmer-fq4.md).
 
 ## Medir na sua máquina
 
@@ -157,7 +154,7 @@ O ganho vem do trabalho destes projetos. Este repositório junta, testa e docume
 
 - [ISTA-DASLab](https://huggingface.co/ISTA-DASLab/Muse-Glimmer-1.5-30B-GSQ-RCO-GGUF): quantização GSQ-RCO e o draft em GGUF (Apache-2.0).
 - [Betelgeuse](https://github.com/Betelgeuse-AI/Betelgeuse) (MIT), baseado no llama.cpp: o motor, com DFlash-2.
-- [BasinKV](https://github.com/zellige-ai/basinkv) (Apache-2.0) e [Betelgeuse-AI](https://huggingface.co/Betelgeuse-AI/Muse-Glimmer-1.5-30B-Betelgeuse-GGUF): perfil `glimmer`.
+- [BasinKV](https://github.com/zellige-ai/basinkv) (Apache-2.0) e [Betelgeuse-AI](https://huggingface.co/Betelgeuse-AI/Muse-Glimmer-1.5-30B-Betelgeuse-GGUF): usados na primeira versão deste repositório.
 - [BlackwellXceed-Dense](https://github.com/wjsghk7664/BlackwellXceed-Dense): o `bxd`, usado na comparação.
 - Meta: o modelo Muse Glimmer 1.5, sujeito também à `USAGE_POLICY.md` dela.
 
