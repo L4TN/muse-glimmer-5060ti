@@ -83,14 +83,14 @@ wsl -d Ubuntu-24.04 --cd "C:\caminho\do\projeto" -- bash -lc pi
 
 ## No dia a dia
 
-Do PowerShell. Dentro do Ubuntu, são os mesmos comandos sem o `wsl -d Ubuntu-24.04 --`, com `curl` no lugar de `curl.exe`.
+Ligar e parar são dois scripts: [`scripts/start-muse.sh`](scripts/start-muse.sh) e [`scripts/stop-muse.sh`](scripts/stop-muse.sh). Abaixo, os comandos do PowerShell; dentro do Ubuntu, são os mesmos sem o `wsl -d Ubuntu-24.04 --`, com `curl` no lugar de `curl.exe`.
 
 ```powershell
 # ligar (ou reiniciar) e esperar ficar pronto; leva de 30 s a pouco mais de 1 min
 wsl -d Ubuntu-24.04 -- ~/llm-muse/muse-glimmer-5060ti/scripts/start-muse.sh
 
 # parar e liberar a GPU
-wsl -d Ubuntu-24.04 -- sudo systemctl stop muse
+wsl -d Ubuntu-24.04 -- ~/llm-muse/muse-glimmer-5060ti/scripts/stop-muse.sh
 
 # ver o que ele está fazendo, ao vivo (Ctrl+C sai sem parar o Muse)
 wsl -d Ubuntu-24.04 -- tail -f ~/llm-muse/bel-server.log
