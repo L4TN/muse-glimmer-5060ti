@@ -99,6 +99,12 @@ wsl -d Ubuntu-24.04 -- tail -f ~/llm-muse/bel-server.log
 curl.exe http://127.0.0.1:18080/health
 ```
 
+**Com dois cliques:** copie [`start-muse.bat`](scripts/windows/start-muse.bat) e [`stop-muse.bat`](scripts/windows/stop-muse.bat) para a Área de Trabalho. No PowerShell, trocando `<usuario>` pelo seu nome no Ubuntu:
+
+```powershell
+Copy-Item \\wsl.localhost\Ubuntu-24.04\home\<usuario>\llm-muse\muse-glimmer-5060ti\scripts\windows\*.bat ([Environment]::GetFolderPath('Desktop'))
+```
+
 No log, `processing task` é um pedido chegando e o `tokens per second` da linha `eval time` é a velocidade da resposta, mostrada quando ela termina.
 
 No Windows, o WSL2 desliga quando nada o está usando e leva o Muse junto. Para ele ficar no ar e subir com o Windows, [instale a tarefa de logon](DETAIL.md#instalação).
