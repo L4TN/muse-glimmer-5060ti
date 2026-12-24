@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Download the model and the draft (14.3 GB) and verify SHA-256. Text only: never downloads an mmproj.
+# Download the model and the draft (14.5 GB) and verify SHA-256. Text only: never downloads an mmproj.
 #   scripts/download-model.sh           # GSQ-RCO IQ3_XXS + draft, for Betelgeuse (the default engine)
 #   scripts/download-model.sh stq30     # STQ 3.0 bpw pack for Basalt, 14.9 GB
 #   scripts/download-model.sh stq25     # STQ 2.5 bpw pack for Basalt, 13.3 GB: more context, lower quality
@@ -27,9 +27,9 @@ DEST="${GSQ_MODELS:-$MUSE_HOME/models/gsq-rco}"; mkdir -p "$DEST"
 hf download ISTA-DASLab/Muse-Glimmer-1.5-30B-GSQ-RCO-GGUF \
   Muse-Glimmer-1.5-30B-GSQ-RCO-IQ3_XXS.gguf dflash-Muse-Glimmer-1.5-30B-Q4_K.gguf --local-dir "$DEST"
 cd "$DEST"
-# Hashes published by Hugging Face for the files measured in DETAIL.md (2026-12-22).
+# Hashes published by Hugging Face for the files measured in DETAIL.md (draft of 2026-12-23).
 sha256sum -c - <<'EOF'
 744d7b43e7b256047920671588dc3e6ad6fb23b99f5cc68e512cfc856c620762  Muse-Glimmer-1.5-30B-GSQ-RCO-IQ3_XXS.gguf
-c3e5501f312c505bd77debe4094e45a192aa7b06ec0d7e3a7a3ce0492b15d076  dflash-Muse-Glimmer-1.5-30B-Q4_K.gguf
+0293c28e24edb27727b0609e0bcf26a19dc1b9b3d19bdf5f34274e08a0be1745  dflash-Muse-Glimmer-1.5-30B-Q4_K.gguf
 EOF
 echo "models OK in $DEST"

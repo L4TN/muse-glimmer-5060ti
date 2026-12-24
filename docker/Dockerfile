@@ -38,6 +38,10 @@ ARG GLIMMER_PROMOTE=1
 COPY patches /patches
 RUN if [ "$GLIMMER_PROMOTE" = "1" ]; then git apply --verbose /patches/0003-glimmer-promote-spilled-projections.patch; fi
 
+# 4) Speed (output distribution unchanged): the DFlash-2 draft switches between 4 and 15 tokens per round, from how many were
+#    accepted lately. Off unless BEL_DRAFT_AUTO_COST is set (scripts/muse-run.sh sets it).
+RUN git apply --verbose /patches/0004-dflash2-auto-width.patch
+
 # Compatibility source changes: two "exactly SM 8.6" gates become ">= SM 8.6". Kernels (mma.sync s8, cp.async,
 # ldmatrix: all valid on sm_120), memory budgets and profiles are untouched. Each step fails the build if
 # upstream changes the line, so a silent no-op patch is impossible.

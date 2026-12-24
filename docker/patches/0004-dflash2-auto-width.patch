@@ -1,0 +1,121 @@
+diff --git a/common/draft-width.h b/common/draft-width.h
+new file mode 100644
+index 0000000..077e39e
+--- /dev/null
++++ b/common/draft-width.h
+@@ -0,0 +1,56 @@
++#pragma once
++
++#include <algorithm>
++#include <cstdint>
++#include <cstdlib>
++
++// Picks how many draft tokens to verify per round from how many were accepted lately: long drafts pay off in code, short ones in prose.
++// Off unless BEL_DRAFT_AUTO_COST is set: the cost of verifying one more token, as a fraction of a round without a draft (e.g. 0.038).
++struct common_draft_width {
++    double  cost  = 0.0;
++    int32_t n_max = 0;
++    int32_t width = 0;
++    int32_t sent  = 0; // length of the draft being verified
++    int32_t stay  = 0; // rounds since the last change
++    double  acc   = 0.0;
++    double  rej   = 0.0;
++
++    void reset(int32_t n) {
++        const char * env = std::getenv("BEL_DRAFT_AUTO_COST");
++        *this = {};
++        cost  = env ? std::atof(env) : 0.0;
++        n_max = width = n;
++    }
++
++    // expected tokens per unit of time when each draft token is accepted with probability p
++    double rate(double p, int32_t w) const {
++        double tokens = 1.0;
++        double reach  = 1.0;
++        for (int32_t i = 0; i < w; ++i) {
++            tokens += reach *= p;
++        }
++        return tokens / (1.0 + cost * w);
++    }
++
++    void accept(int32_t n_accepted) {
++        if (cost <= 0.0 || sent == 0) {
++            return;
++        }
++        // a fully accepted draft counts no rejection, so short drafts do not bias p
++        n_accepted = std::min(n_accepted, sent);
++        acc  = 0.95 * acc + n_accepted;
++        rej  = 0.95 * rej + (n_accepted < sent);
++        sent = 0;
++        if (++stay < 8) {
++            return;
++        }
++        // acceptance comes in bursts, which this estimate misses and long drafts use: go short only for a clear gain
++        const double  p     = (acc + 0.5) / (acc + rej + 1.0);
++        const int32_t brief = n_max / 4 + 1;
++        const int32_t next  = rate(p, brief) > 1.15 * rate(p, n_max) ? brief : n_max;
++        if (next != width) {
++            width = next;
++            stay  = 0;
++        }
++    }
++};
+diff --git a/common/speculative.cpp b/common/speculative.cpp
+index 16f9f54..1ddddf3 100644
+--- a/common/speculative.cpp
++++ b/common/speculative.cpp
+@@ -7,6 +7,7 @@
+ #include "log.h"
+ #include "ngram-cache.h"
+ #include "ngram-map.h"
++#include "draft-width.h"
+ #include "ngram-mod.h"
+ #include "sampling.h"
+ 
+@@ -1635,12 +1636,15 @@ struct common_speculative_impl_draft_dflash2 final : public common_speculative_i
+     std::vector<std::mt19937> dflash2_rng;
+     std::vector<int64_t>      dflash2_seed;
+ 
++    std::vector<common_draft_width> widths;
++
+     common_speculative_impl_draft_dflash2(const common_params_speculative & params, uint32_t n_seq)
+         : common_speculative_impl_draft_dflash(params, n_seq, COMMON_SPECULATIVE_TYPE_DRAFT_DFLASH2)
+     {
+         selector_top_k = llama_model_dflash_selector_top_k(llama_get_model(this->params.ctx_dft));
+         dflash2_rng.resize(n_seq);
+         dflash2_seed.assign(n_seq, -1);
++        widths.resize(n_seq);
+ 
+         llama_set_embeddings_layer_inp_attn(this->params.ctx_tgt, true);
+ 
+@@ -1657,6 +1661,7 @@ struct common_speculative_impl_draft_dflash2 final : public common_speculative_i
+         if (seq_id >= 0 && seq_id < (llama_seq_id) n_seq) {
+             // reseed per request rather than per round, or two identical requests differ
+             dflash2_seed[seq_id] = -1;
++            widths[seq_id].reset(this->params.n_max);
+         }
+ 
+         common_speculative_impl_draft_dflash::begin(seq_id, prompt);
+@@ -1709,7 +1714,7 @@ struct common_speculative_impl_draft_dflash2 final : public common_speculative_i
+             auto & dp = dparams[seq_id];
+ 
+             const int32_t beg            = i_block_beg[seq_id];
+-            const int32_t n_block_tokens = n_block[seq_id];
++            const int32_t n_block_tokens = widths[seq_id].cost > 0.0 ? widths[seq_id].width + 1 : n_block[seq_id];
+ 
+             auto & result = *dp.result;
+ 
+@@ -1798,6 +1803,13 @@ struct common_speculative_impl_draft_dflash2 final : public common_speculative_i
+                     dp.result_conf->clear();
+                 }
+             }
++            widths[seq_id].sent = (int32_t) result.size();
++        }
++    }
++
++    void accept(llama_seq_id seq_id, uint16_t n_accepted, bool is_other) override {
++        if (!is_other) {
++            widths[seq_id].accept(n_accepted);
+         }
+     }
+ };

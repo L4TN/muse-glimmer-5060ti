@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Find the fastest settings on THIS machine (stdlib only).
 
-Starts the server once per candidate of bench/candidates.json, measures code, reasoning and prose with real sampling,
+Starts the server once per candidate of bench/candidates.json, measures code, reasoning, prose and a file rewrite with real sampling,
 then measures the current settings and the best candidate again. A candidate is recommended only if it wins that rematch
-by 5% (geometric mean) and loses no more than 5% on any of the three texts.
+by 5% (geometric mean) and loses no more than 5% on any of the texts.
 
   python3 bench/tune.py                    # measure everything, change nothing
   python3 bench/tune.py --apply            # also write the winner to the .env file (keeps a backup)
@@ -217,7 +217,7 @@ if any("error" in r for r in again.values()) or not beats(again[best["name"]], a
     print("\n%s did not repeat its win. Keep the current settings." % best["name"])
     sys.exit()
 gain = 100 * (again[best["name"]]["mean"] / again[base["name"]]["mean"] - 1)
-print("\nWinner: %s, +%.0f%% on the mean of the three texts." % (best["name"], gain))
+print("\nWinner: %s, +%.0f%% on the mean of the texts." % (best["name"], gain))
 if a.apply:
     apply(best)
     print("Written to %s. Start the service again to use it." % ENV_FILE)

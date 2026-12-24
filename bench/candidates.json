@@ -26,6 +26,11 @@
    "low",
    700,
    "Explique em portugues, em cerca de 350 palavras, como funciona a decodificacao especulativa em modelos de linguagem, para um publico leigo."
+  ],
+  "edit": [
+   "low",
+   2600,
+   "Rename the function `measure` to `run_candidate` everywhere in this file, and `ask` to `send_prompt`. Change nothing else. Reply with the complete file in one code block.\n\n```python\ndef get(path, timeout=5):\n    c = http.client.HTTPConnection(\"127.0.0.1\", a.port, timeout=timeout)\n    try:\n        c.request(\"GET\", path)\n        r = c.getresponse()\n        r.read()\n        return r.status\n    finally:\n        c.close()\n\n\ndef ask(prompt, effort, max_tokens):\n    body = {\"messages\": [{\"role\": \"user\", \"content\": prompt}], \"max_tokens\": max_tokens, \"stream\": False,\n            \"reasoning_effort\": effort, **CFG[\"sampling\"]}\n    c = http.client.HTTPConnection(\"127.0.0.1\", a.port, timeout=1800)\n    try:\n        c.request(\"POST\", \"/v1/chat/completions\", json.dumps(body), {\"Content-Type\": \"application/json\"})\n        r = c.getresponse()\n        raw = r.read()\n    finally:\n        c.close()\n    if r.status != 200:\n        raise RuntimeError(\"HTTP %d: %r\" % (r.status, raw[:200]))\n    return json.loads(raw).get(\"timings\") or {}\n\n\ndef vram():\n    try:\n        return int(subprocess.check_output([\"nvidia-smi\", \"--query-gpu=memory.used\", \"--format=csv,noheader,nounits\"],\n                                           stderr=subprocess.DEVNULL).split()[0])\n    except Exception:\n        return 0\n\n\ndef missing(cand):\n    \"\"\"The first file a candidate needs and does not have.\"\"\"\n    for path in cand.get(\"needs\", []):\n        if not os.path.exists(os.path.join(HOME, path)):\n            return path\n    return None\n\n\ndef stop(proc):\n    subprocess.run([\"docker\", \"stop\", \"-t\", \"20\", CFG[\"container\"]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)\n    try:\n        proc.wait(timeout=60)\n    except subprocess.TimeoutExpired:\n        os.killpg(proc.pid, signal.SIGKILL)\n        proc.wait()\n\n\ndef measure(cand, reps):\n    \"\"\"Start one candidate, run the prompts, stop it. Returns {\"error\": ...} when it does not start or answer.\"\"\"\n    log_path = os.path.join(tempfile.gettempdir(), \"tune-%s.log\" % cand[\"name\"])\n    with tempfile.NamedTemporaryFile(\"w\", suffix=\".env\", delete=False) as f:\n        f.writelines(\"%s=%s\\n\" % (k, shlex.quote(str(v))) for k, v in cand[\"env\"].items())\n    env = dict(os.environ, **{CFG[\"override_var\"]: f.name, CFG[\"home_var\"]: HOME})\n    with open(log_path, \"wb\") as log:\n        proc = subprocess.Popen([os.path.join(REPO, CFG[\"run\"])], stdout=log, stderr=log, env=env, start_new_session=True)\n    try:\n        t0 = time.time()\n        while True:\n            if proc.poll() is not None:\n                tail = open(log_path, errors=\"replace\").read().strip().splitlines()[-3:]\n                return {\"error\": \"did not start: \" + \" | \".join(tail)[-300:], \"log\": log_path}\n            try:\n                if get(\"/health\") == 200:\n                    break\n            except OSError:\n                pass\n            if time.time() - t0 > a.timeout:\n                return {\"error\": \"start timed out\", \"log\": log_path}\n            time.sleep(1)\n        out = {\"load_s\": round(time.time() - t0), \"vram\": 0}\n        ask(\"hi\", \"low\", 32)                                    # warm-up, not counted\n        for kind, (effort, max_tokens, prompt) in CFG[\"prompts\"].items():\n            runs = []\n            for _ in range(reps):\n                t = ask(prompt, effort, max_tokens)\n                if not t.get(\"predicted_per_second\"):\n                    return {\"error\": \"the server returned no decode speed\", \"log\": log_path}\n                runs.append(t)\n                out[\"vram\"] = max(out[\"vram\"], vram())\n            drafted = sum(t.get(\"draft_n\") or 0 for t in runs)\n            accepted = sum(t.get(\"draft_n_accepted\") or 0 for t in runs)\n            out[kind] = {\"tps\": round(statistics.median(t[\"predicted_per_second\"] for t in runs), 1),\n                         \"accept_pct\": round(100 * accepted / drafted, 1) if drafted else None}\n        out[\"mean\"] = round(math.exp(sum(math.log(out[k][\"tps\"]) for k in KINDS) / len(KINDS)), 1)\n        return out\n    except (OSError, RuntimeError, ValueError, http.client.HTTPException) as e:\n        return {\"error\": \"stopped answering: %s\" % e, \"log\": log_path}\n    finally:\n        stop(proc)\n        os.unlink(f.name)\n\n\ndef record(cand, res, phase):\n    with open(os.path.join(HERE, \"tune.jsonl\"), \"a\", encoding=\"utf-8\") as f:\n        f.write(json.dumps({\"ts\": time.strftime(\"%Y-%m-%dT%H:%M:%S\"), \"phase\": phase, \"name\": cand[\"name\"],\n                            \"env\": cand[\"env\"], **res}, ensure_ascii=False) + \"\\n\")\n\n\ndef row(cand, res):\n    if \"error\" in res:\n        return \"| %s | %s |\" % (cand[\"name\"], res[\"error\"].replace(\"|\", \"/\")[:160])\n    cells = [\"%.1f%s\" % (res[k][\"tps\"], \" (%.0f%%)\" % res[k][\"accept_pct\"] if res[k][\"accept_pct\"] is not None else \"\")\n             for k in KINDS]\n    return \"| %s | %s | %.1f | %d | %s |\" % (cand[\"name\"], \" | \".join(cells), res[\"mean\"], res[\"vram\"], cand.get(\"note\", \"\"))\n\n\ndef beats(new, old):\n    return new[\"mean\"] >= MIN_GAIN * old[\"mean\"] and all(new[k][\"tps\"] >= MAX_LOSS * old[k][\"tps\"] for k in KINDS)\n\n\ndef apply(cand):\n    lines = open(ENV_FILE, encoding=\"utf-8\").read().splitlines() if os.path.exists(ENV_FILE) else []\n    if lines:\n        shutil.copy(ENV_FILE, ENV_FILE + \".bak\")\n    if BEGIN in lines and END in lines:\n        lines = lines[:lines.index(BEGIN)] + lines[lines.index(END) + 1:]\n    lines += [BEGIN] + [\"%s=%s\" % (k, shlex.quote(str(v))) for k, v in cand[\"env\"].items()] + [END]\n    os.makedirs(HOME, exist_ok=True)\n    with open(ENV_FILE, \"w\", encoding=\"utf-8\") as f:\n        f.write(\"\\n\".join(lines) + \"\\n\")\n\n```"
   ]
  },
  "candidates": [
@@ -35,40 +40,32 @@
    "note": "configuração em uso"
   },
   {
+   "name": "sem-auto",
+   "env": {
+    "MUSE_DRAFT_AUTO": "0"
+   },
+   "note": "draft sempre com 15 tokens"
+  },
+  {
+   "name": "sem-copia",
+   "env": {
+    "MUSE_COPY": "0"
+   },
+   "note": "sem copiar trechos do contexto"
+  },
+  {
+   "name": "greedy",
+   "env": {
+    "MUSE_DRAFT_SAMPLING": "greedy"
+   },
+   "note": "chute só vale se for igual ao token sorteado"
+  },
+  {
    "name": "grafo",
    "env": {
     "MUSE_GRAPH_MIN_FREE": "96"
    },
    "note": "mantém os grafos CUDA ligados com pouca VRAM livre"
-  },
-  {
-   "name": "prob",
-   "env": {
-    "MUSE_DRAFT_SAMPLING": "probabilistic"
-   },
-   "note": "draft sorteado, conferido por rejeição"
-  },
-  {
-   "name": "prob-grafo",
-   "env": {
-    "MUSE_DRAFT_SAMPLING": "probabilistic",
-    "MUSE_GRAPH_MIN_FREE": "96"
-   },
-   "note": "os dois acima"
-  },
-  {
-   "name": "corte-30",
-   "env": {
-    "MUSE_DRAFT_PMIN": "0.3"
-   },
-   "note": "corta o draft no primeiro chute com menos de 30% de confiança"
-  },
-  {
-   "name": "corte-60",
-   "env": {
-    "MUSE_DRAFT_PMIN": "0.6"
-   },
-   "note": "corta com menos de 60%"
   },
   {
    "name": "basalt-128k",

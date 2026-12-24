@@ -28,15 +28,20 @@ MUSE_MEM_LIMIT="${MUSE_MEM_LIMIT:-11g}"              # container RAM cap: an ove
 
 args=(-m "/models/${GSQ_FILE:-Muse-Glimmer-1.5-30B-GSQ-RCO-IQ3_XXS.gguf}"
       -ngl all --fit off --load-mode none
-      --spec-draft-model /models/dflash-Muse-Glimmer-1.5-30B-Q4_K.gguf --spec-draft-ngl all
+      --spec-draft-model "/models/${GSQ_DRAFT:-dflash-Muse-Glimmer-1.5-30B-Q4_K.gguf}" --spec-draft-ngl all
       --spec-type draft-dflash2 --spec-draft-n-max "${GSQ_NMAX:-15}"
+      --spec-draft-sampling "${MUSE_DRAFT_SAMPLING:-probabilistic}"
       -fa on -ctk q8_0 -ctv q8_0 --cache-ram "${GSQ_CACHE_RAM:-2048}" --jinja)
 
-# Optional tuning, off by default: bench/tune.py measures them on your machine. None changes the output quality.
-#   MUSE_DRAFT_SAMPLING=probabilistic  the draft is sampled and checked by rejection sampling, not by exact match
+# Copies runs of text that are already in the context (rewriting a file); the draft model covers the rest.
+[ "${MUSE_COPY:-1}" = 1 ] && args+=(--spec-type ngram-mod --spec-ngram-mod-n-match 16 --spec-ngram-mod-n-min 8 --spec-ngram-mod-n-max 48)
+
+# Speed settings that do not change the output quality; bench/tune.py measures them on your machine.
+#   MUSE_COPY=0                        no copying from the context
+#   MUSE_DRAFT_AUTO=0                  always draft GSQ_NMAX tokens, instead of 4 when few are accepted (needs our image)
+#   MUSE_DRAFT_SAMPLING=greedy         a draft token counts only when it equals the sampled one
 #   MUSE_DRAFT_PMIN=0.3                cut the draft at the first token the draft model gives less than 30%
 #   MUSE_GRAPH_MIN_FREE=96             keep CUDA graphs on when less than 256 MiB of VRAM is free
-[ -n "${MUSE_DRAFT_SAMPLING:-}" ] && args+=(--spec-draft-sampling "$MUSE_DRAFT_SAMPLING")
 [ -n "${MUSE_DRAFT_PMIN:-}" ] && args+=(--spec-draft-p-min "$MUSE_DRAFT_PMIN")
 [ -n "${MUSE_GRAPH_MIN_FREE:-}" ] && args+=(--cuda-graph-min-free-mib "$MUSE_GRAPH_MIN_FREE")
 
@@ -44,6 +49,6 @@ docker rm -f muse >/dev/null 2>&1 || true
 # shellcheck disable=SC2086
 exec docker run --rm --name muse --gpus all --network host --ipc host --ulimit memlock=-1 \
   --memory "$MUSE_MEM_LIMIT" --memory-swap "$MUSE_MEM_LIMIT" \
-  -v "$MODELS:/models:ro" "$MUSE_IMAGE" \
+  -e BEL_DRAFT_AUTO_COST="${MUSE_DRAFT_AUTO:-0.038}" -v "$MODELS:/models:ro" "$MUSE_IMAGE" \
   "${args[@]}" -c "$MUSE_CTX" --parallel 1 --host "$MUSE_HOST" --port "$MUSE_PORT" -a "$MUSE_ALIAS" \
   $MUSE_SAMPLING $MUSE_EXTRA

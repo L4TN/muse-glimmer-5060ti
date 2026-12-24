@@ -1,14 +1,14 @@
 # Um modelo de 30B com 256K de contexto numa RTX 5060 Ti de 16 GB
 
-**O Muse Glimmer 1.5 30B pesa 53 GB no formato original, e a Meta indica placas de 24 a 32 GB até para as versões de 4 bits. Aqui ele roda numa placa de 16 GB, num PC comum, a até 113 tokens por segundo.**
+**O Muse Glimmer 1.5 30B pesa 53 GB no formato original, e a Meta indica placas de 24 a 32 GB até para as versões de 4 bits. Aqui ele roda numa placa de 16 GB, num PC comum, a ~105 tokens por segundo em código novo e ~285 ao reescrever um arquivo.**
 
-| Código | Raciocínio | Prosa | Contexto |
-|:---:|:---:|:---:|:---:|
-| **113 tok/s** | **82 tok/s** | **35 tok/s** | **256K tokens** |
+| Código novo | Reescrever um arquivo | Raciocínio | Prosa | Contexto |
+|:---:|:---:|:---:|:---:|:---:|
+| **105 tok/s** | **286 tok/s** | **82 tok/s** | **41 tok/s** | **256K tokens** |
 
 Tudo local: sem nuvem, sem assinatura e sem mandar seu código para ninguém. As 52 camadas do modelo, o draft e o contexto inteiro ficam na VRAM. Em ~219 mil tokens de texto, ele achou 3 de 3 informações escondidas.
 
-> **In English:** a 30B dense model with 256K context on a single 16 GB RTX 5060 Ti, at 113 tok/s on code, 82 on reasoning and 35 on prose. On Meta's own DeepSWE v1.1 run the original model scores 74.1%, level with Claude Opus 5 and above Opus 4.8. One Docker image, an OpenAI-compatible API, a web chat and a coding agent (Pi + oppi).
+> **In English:** a 30B dense model with 256K context on a single 16 GB RTX 5060 Ti, at 105 tok/s on new code, 286 when rewriting a file, 82 on reasoning and 41 on prose. On Meta's own DeepSWE v1.1 run the original model scores 74.1%, level with Claude Opus 5 and above Opus 4.8. One Docker image, an OpenAI-compatible API, a web chat and a coding agent (Pi + oppi).
 
 ## Nível de Opus em programação, dentro de casa
 
@@ -45,7 +45,7 @@ A memória da GPU está com overclock de +2000.
 | **Modelo** | [Muse Glimmer 1.5 30B](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B), da Meta | 30B denso, aberto, feito para código e agentes |
 | **Compressão** | [GSQ-RCO IQ3_XXS](https://huggingface.co/ISTA-DASLab/Muse-Glimmer-1.5-30B-GSQ-RCO-GGUF), da ISTA-DASLab | leva o modelo de 53 GB para 9,9 GB na GPU |
 | **Motor** | [Betelgeuse](https://github.com/Betelgeuse-AI/Betelgeuse), baseado no llama.cpp | o mais rápido com 256K entre os que testamos |
-| **Draft** | [DFlash-2 `dflash-Muse-Glimmer-1.5-30B-Q4_K`](https://huggingface.co/ISTA-DASLab/Muse-Glimmer-1.5-30B-GSQ-RCO-GGUF), 1,65 GB | o draft oficial da Meta, em GGUF pela ISTA-DASLab: propõe até 15 tokens por vez e o modelo grande confere |
+| **Draft** | [DFlash-2 `dflash-Muse-Glimmer-1.5-30B-Q4_K`](https://huggingface.co/ISTA-DASLab/Muse-Glimmer-1.5-30B-GSQ-RCO-GGUF), 1,88 GB | o draft oficial da Meta, em GGUF pela ISTA-DASLab: propõe 4 ou 15 tokens por vez, conforme o texto, e o modelo grande confere |
 | **Agente** | [Pi](https://github.com/earendil-works/pi) + [oppi](https://github.com/huggingface/oppi), da Hugging Face | lê, edita e roda código no seu projeto |
 
 ## Rode você também
@@ -60,7 +60,7 @@ git clone https://github.com/L4TN/muse-glimmer-5060ti.git && cd muse-glimmer-506
 ./scripts/setup-wsl2-ubuntu.sh        # Docker + suporte à GPU; abra um shell novo depois
 docker pull ghcr.io/l4tn/muse-glimmer-5060ti:sm120
 docker tag ghcr.io/l4tn/muse-glimmer-5060ti:sm120 betelgeuse-glimmer:sm120
-./scripts/download-model.sh           # 14,3 GB, com hash conferido
+./scripts/download-model.sh           # 14,5 GB, com hash conferido
 ./scripts/install-service.sh --enable && ./scripts/start-muse.sh
 ```
 
@@ -111,16 +111,16 @@ No Windows, o WSL2 desliga quando nada o está usando e leva o Muse junto. Para 
 
 ## Dá para ir mais rápido?
 
-Talvez no seu PC. Na máquina de referência testamos cinco ajustes do próprio motor em 2026-12-24 e nenhum ganhou, então a configuração segue a mesma. Este comando mede cada um e só fica com o que ganhar duas vezes:
+Talvez no seu PC. A configuração já traz o que ganhou na máquina de referência em 2026-12-24. Este comando mede os ajustes do motor no seu PC e só troca o que ganhar duas vezes:
 
 ```bash
 python3 bench/tune.py --apply && ./scripts/start-muse.sh
 ```
 
-[O que ele testa e por quê](DETAIL.md#passar-dos-113--82--35).
+[O que ele testa e por quê](DETAIL.md#como-chegamos-aqui).
 
 ## Quer entender?
 
 [`DETAIL.md`](DETAIL.md) explica como o modelo cabe em 16 GB, cada flag do motor, as medições, como conferir na sua máquina e os problemas comuns. [`PROMPT.md`](PROMPT.md) você entrega a um agente de IA para ele montar tudo.
 
-<sub>Velocidades: mediana de 4 medições em 2026-12-22, `temperature 1.0`; rodadas iguais variam 10–15%. Obrigado a Meta, ISTA-DASLab, Betelgeuse, Pi e Hugging Face, que fizeram as peças; este repositório junta, mede e documenta. Scripts e documentação: MIT.</sub>
+<sub>Velocidades: média de duas rodadas em 2026-12-24, cada uma com a mediana de 4 respostas, `temperature 1.0`; rodadas iguais variam 10–15%. Obrigado a Meta, ISTA-DASLab, Betelgeuse, Pi e Hugging Face, que fizeram as peças; este repositório junta, mede e documenta. Scripts e documentação: MIT.</sub>
