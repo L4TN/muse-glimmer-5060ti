@@ -109,6 +109,16 @@ No log, `processing task` é um pedido chegando e o `tokens per second` da linha
 
 No Windows, o WSL2 desliga quando nada o está usando e leva o Muse junto. Para ele ficar no ar e subir com o Windows, [instale a tarefa de logon](DETAIL.md#instalação).
 
+## Dá para ir mais rápido?
+
+Talvez. Há ajustes do próprio motor que ainda não testamos, sem perder qualidade nem contexto. Este comando mede cada um no seu PC e só fica com o que ganhar duas vezes:
+
+```bash
+python3 bench/tune.py --apply && ./scripts/start-muse.sh
+```
+
+[O que ele testa e por quê](DETAIL.md#passar-dos-113--82--35).
+
 ## Quer entender?
 
 [`DETAIL.md`](DETAIL.md) explica como o modelo cabe em 16 GB, cada flag do motor, as medições, como conferir na sua máquina e os problemas comuns. [`PROMPT.md`](PROMPT.md) você entrega a um agente de IA para ele montar tudo.

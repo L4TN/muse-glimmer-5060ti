@@ -1,10 +1,20 @@
 #!/usr/bin/env bash
 # Runs bel-server in the foreground inside Docker (used by muse.service; can also be run by hand).
 # Every weight goes to VRAM: GSQ-RCO IQ3_XXS + DFlash-2 draft, 256K context. See DETAIL.md for each flag.
-# Settings come from $MUSE_HOME/muse.env (optional).
+# Settings come from $MUSE_HOME/muse.env (optional). MUSE_ENGINE=basalt runs scripts/basalt-run.sh instead.
 set -euo pipefail
 MUSE_HOME="${MUSE_HOME:-$HOME/llm-muse}"
+set -a                                               # basalt-run.sh reads these from the environment
+# shellcheck source=/dev/null
 [ -f "$MUSE_HOME/muse.env" ] && . "$MUSE_HOME/muse.env"
+# shellcheck source=/dev/null
+[ -n "${MUSE_OVERRIDE:-}" ] && . "$MUSE_OVERRIDE"    # bench/tune.py: settings of the candidate under test
+set +a
+
+if [ "${MUSE_ENGINE:-betelgeuse}" = basalt ]; then
+  export MUSE_HOME
+  exec "$(cd "$(dirname "$0")" && pwd)/basalt-run.sh"
+fi
 
 MODELS="${GSQ_MODELS:-$MUSE_HOME/models/gsq-rco}"
 MUSE_IMAGE="${MUSE_IMAGE:-betelgeuse-glimmer:sm120}"
@@ -21,6 +31,14 @@ args=(-m "/models/${GSQ_FILE:-Muse-Glimmer-1.5-30B-GSQ-RCO-IQ3_XXS.gguf}"
       --spec-draft-model /models/dflash-Muse-Glimmer-1.5-30B-Q4_K.gguf --spec-draft-ngl all
       --spec-type draft-dflash2 --spec-draft-n-max "${GSQ_NMAX:-15}"
       -fa on -ctk q8_0 -ctv q8_0 --cache-ram "${GSQ_CACHE_RAM:-2048}" --jinja)
+
+# Optional tuning, off by default: bench/tune.py measures them on your machine. None changes the output quality.
+#   MUSE_DRAFT_SAMPLING=probabilistic  the draft is sampled and checked by rejection sampling, not by exact match
+#   MUSE_DRAFT_PMIN=0.3                cut the draft at the first token the draft model gives less than 30%
+#   MUSE_GRAPH_MIN_FREE=96             keep CUDA graphs on when less than 256 MiB of VRAM is free
+[ -n "${MUSE_DRAFT_SAMPLING:-}" ] && args+=(--spec-draft-sampling "$MUSE_DRAFT_SAMPLING")
+[ -n "${MUSE_DRAFT_PMIN:-}" ] && args+=(--spec-draft-p-min "$MUSE_DRAFT_PMIN")
+[ -n "${MUSE_GRAPH_MIN_FREE:-}" ] && args+=(--cuda-graph-min-free-mib "$MUSE_GRAPH_MIN_FREE")
 
 docker rm -f muse >/dev/null 2>&1 || true
 # shellcheck disable=SC2086

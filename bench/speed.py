@@ -42,7 +42,8 @@ def run(effort, max_tokens, prompt):
     if r.status != 200:
         raise SystemExit("HTTP %d: %r" % (r.status, raw[:300]))
     t = json.loads(raw).get("timings") or {}
-    return t.get("predicted_per_second", 0.0), t.get("predicted_n", 0), time.perf_counter() - t0
+    return (t.get("predicted_per_second") or 0.0, t.get("predicted_n") or 0, time.perf_counter() - t0,
+            t.get("draft_n") or 0, t.get("draft_n_accepted") or 0)
 
 
 def vram():
@@ -63,7 +64,10 @@ for name, (effort, mt, prompt) in PROMPTS.items():
     res[name] = {"tps": round(statistics.median(r[0] for r in runs), 1),
                  "wall_s": round(statistics.median(r[2] for r in runs), 1),
                  "tokens": int(statistics.median(r[1] for r in runs))}
-print("%-20s " % a.label + " | ".join("%s %.1f tok/s %.1fs" % (k, v["tps"], v["wall_s"]) for k, v in res.items()) +
+    drafted = sum(r[3] for r in runs)
+    res[name]["accept_pct"] = round(100 * sum(r[4] for r in runs) / drafted, 1) if drafted else None
+print("%-20s " % a.label + " | ".join("%s %.1f tok/s %.1fs%s" % (k, v["tps"], v["wall_s"],
+      "" if v["accept_pct"] is None else " (%.0f%% accepted)" % v["accept_pct"]) for k, v in res.items()) +
       " | vram %d MiB" % vmax)
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "speed.jsonl"), "a") as f:
     f.write(json.dumps({"label": a.label, "temp": a.temp, **res, "vram": vmax, "ts": time.time()}) + "\n")
