@@ -117,7 +117,11 @@ A prosa ganhou nas três. Código e raciocínio ficam dentro da variação entre
 | [`docker/patches/0004-dflash2-auto-width.patch`](docker/patches/0004-dflash2-auto-width.patch) | `6ead97b`, o da imagem | variável `BEL_DRAFT_AUTO_COST=0.038` |
 | [`docker/upstream/0001-dflash2-auto-draft-length.patch`](docker/upstream/0001-dflash2-auto-draft-length.patch) | `main` em `1a584e5` (24/12) | flag `--spec-draft-auto-cost 0.038` |
 
-A lógica é a mesma nos dois e fica num arquivo novo, `common/draft-width.h`, com cerca de 55 linhas. O resto são poucas linhas em `common/speculative.cpp` e, no segundo, a flag. No segundo passaram os testes `test-arg-parser` e `test-speculative-rejection-sampling` do projeto; não há teste próprio para a escolha do tamanho. O patch não foi enviado ao Betelgeuse, e pode ser usado por quem quiser.
+A conta é a mesma nos dois e fica num arquivo novo, `common/draft-width.h`, com cerca de 55 linhas. O resto são poucas linhas em `common/speculative.cpp` e, no segundo, a flag, a documentação e um teste próprio, `test-draft-width`.
+
+O segundo é o que enviamos ao Betelgeuse em 2026-12-24, no [PR #72](https://github.com/Betelgeuse-AI/Betelgeuse/pull/72). Ele tem uma correção que a imagem não tem: quando o motor corta o draft antes de conferir, os tokens cortados não contam como recusados. As medições de comparação do PR, com 32K de contexto e sem a cópia de trechos, estão na [branch de teste](https://github.com/L4TN/Betelgeuse/tree/dflash2-auto-draft-length-bench/bench-draft-length), com o script para repetir.
+
+A ideia de variar o tamanho do draft não é nova: já aparece em trabalhos como o SpecDec++ e em propostas para o llama.cpp. O que fizemos foi uma versão pequena dela para o DFlash-2 do Betelgeuse.
 
 ### O que muda no código
 
@@ -133,7 +137,8 @@ Trechos do patch para o `main` (`1a584e5`). Linhas com `+` são nossas, com `-` 
 **2. O motor conta o que foi aceito.** Guarda quantos tokens propôs e, depois da conferência, quantos passaram. O `is_other` separa os acertos da cópia de contexto, que não entram na conta:
 
 ```diff
-+            widths[seq_id].sent = (int32_t) result.size();
++            // the caller cuts the draft to dp.n_max
++            widths[seq_id].sent = dp.n_max > 0 ? std::min(dp.n_max, (int32_t) result.size()) : (int32_t) result.size();
 +        }
 +    }
 +
@@ -157,7 +162,8 @@ Trechos do patch para o `main` (`1a584e5`). Linhas com `+` são nossas, com `-` 
 +        double tokens = 1.0;
 +        double reach  = 1.0;
 +        for (int32_t i = 0; i < w; ++i) {
-+            tokens += reach *= p;
++            reach  *= p;
++            tokens += reach;
 +        }
 +        return tokens / (1.0 + cost * w);
 +    }
@@ -191,7 +197,7 @@ Trechos do patch para o `main` (`1a584e5`). Linhas com `+` são nossas, com `-` 
 +            params.speculative.draft.auto_cost = std::stof(value);
 ```
 
-No total, 76 linhas novas e 1 trocada. A versão da imagem, para o `6ead97b`, tem a mesma lógica e troca a flag pela variável `BEL_DRAFT_AUTO_COST`.
+No motor, são 78 linhas novas e 1 trocada; o resto do patch é documentação e teste. A versão da imagem, para o `6ead97b`, faz a mesma conta e troca a flag pela variável `BEL_DRAFT_AUTO_COST`.
 
 ### Como usar
 
@@ -313,7 +319,7 @@ O que essa comparação **não** diz:
 | Precisa | Observação |
 |---|---|
 | RTX 50 com 16 GB | testado só na RTX 5060 Ti; deixe ~15 GB de VRAM livres |
-| Driver 580+ (Linux) ou 620+ (Windows) | no WSL2 vale o driver do Windows; **nunca** instale driver Linux dentro do WSL2 |
+| Driver 580+ (Linux) ou 620+ (Windows) | medido com o 621.24 no Windows; no WSL2 vale o driver do Windows; **nunca** instale driver Linux dentro do WSL2 |
 | 16 GB de RAM | testado com `memory=13GB` no WSL2 |
 | ~25 GB livres em disco | 14,5 GB de modelo + imagem |
 | Virtualização ligada na BIOS (AMD **SVM** / Intel **VT-x**) | só no Windows |
@@ -330,7 +336,10 @@ Crie `%UserProfile%\.wslconfig` com o conteúdo abaixo, rode `wsl --shutdown` e 
 [wsl2]
 memory=13GB
 swap=4GB
+processors=6
 ```
+
+São os valores da máquina de referência, com 16 GB de RAM e 12 threads. Ajuste aos seus.
 
 Para compilar a imagem em vez de baixar (cerca de 1 h): `docker build -t betelgeuse-glimmer:sm120 docker/`.
 

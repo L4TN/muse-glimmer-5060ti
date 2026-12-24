@@ -24,7 +24,9 @@ case "${1:-gsq}" in
   *) echo "unknown option $1 (stq30 | stq25)" >&2; exit 2 ;;
 esac
 DEST="${GSQ_MODELS:-$MUSE_HOME/models/gsq-rco}"; mkdir -p "$DEST"
-hf download ISTA-DASLab/Muse-Glimmer-1.5-30B-GSQ-RCO-GGUF \
+# Pinned revision: ISTA-DASLab replaced the draft on 2026-12-23 under the same file name.
+GSQ_REVISION=910b6e20c9764098ef08b708df2e2be98a3c8394
+hf download ISTA-DASLab/Muse-Glimmer-1.5-30B-GSQ-RCO-GGUF --revision "$GSQ_REVISION" \
   Muse-Glimmer-1.5-30B-GSQ-RCO-IQ3_XXS.gguf dflash-Muse-Glimmer-1.5-30B-Q4_K.gguf --local-dir "$DEST"
 cd "$DEST"
 # Hashes published by Hugging Face for the files measured in DETAIL.md (draft of 2026-12-23).

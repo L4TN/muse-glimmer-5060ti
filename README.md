@@ -35,6 +35,7 @@ Nenhuma peça de servidor, e a placa ainda trabalha num barramento duas geraçõ
 | **SSD do sistema e do modelo** | LITEON CV8 256 GB | SATA 6 Gb/s |
 | **SSD de dados** | WD Green 2 TB | SATA 6 Gb/s |
 | **Sistema** | Windows 11 Pro + WSL2 (Ubuntu 24.04) + Docker | |
+| **Driver NVIDIA** | 621.24, no Windows | |
 
 A memória da GPU está com overclock de +2000.
 
@@ -61,7 +62,7 @@ Escrevemos um patch pequeno para o Betelgeuse que olha os acertos recentes e esc
 
 Código e raciocínio empatam. A reescrita ficou 3% abaixo, dentro da variação normal, mas pode haver uma perda pequena. A qualidade não muda: o modelo grande continua conferindo cada token.
 
-Já vem ligado na imagem deste repositório. [Como funciona, o código e como usar no seu Betelgeuse](DETAIL.md#o-ajuste-que-fizemos-no-motor).
+Já vem ligado na imagem deste repositório. Também o propusemos ao Betelgeuse, no [PR #72](https://github.com/Betelgeuse-AI/Betelgeuse/pull/72). [Como funciona, o código e como usar no seu Betelgeuse](DETAIL.md#o-ajuste-que-fizemos-no-motor).
 
 ## Rode você também
 
