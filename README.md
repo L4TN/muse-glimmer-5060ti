@@ -8,7 +8,7 @@
 
 Tudo local: sem nuvem, sem assinatura e sem mandar seu código para ninguém. As 52 camadas do modelo, o draft e o contexto inteiro ficam na VRAM. Em ~219 mil tokens de texto, ele achou 3 de 3 informações escondidas.
 
-> **In English:** a 30B dense model with 256K context on a single 16 GB RTX 5060 Ti, at 105 tok/s on new code, 286 when rewriting a file, 82 on reasoning and 41 on prose. On Meta's own DeepSWE v1.1 run the original model scores 74.1%, level with Claude Opus 5 and above Opus 4.8. One Docker image, an OpenAI-compatible API, a web chat and a coding agent (Pi + oppi).
+> **In English:** a 30B dense model with 256K context on a single 16 GB RTX 5060 Ti, at 105 tok/s on new code, 286 when rewriting a file, 82 on reasoning and 41 on prose. On Meta's own DeepSWE v1.1 run the original model scores 74.1%, level with Claude Opus 5 and above Opus 4.8. One Docker image, an OpenAI-compatible API, a web chat and a coding agent (Pi + oppi). The engine carries [a small patch of ours](DETAIL.md#o-ajuste-que-fizemos-no-motor) that picks the draft length on its own: +24% on prose.
 
 ## Nível de Opus em programação, dentro de casa
 
@@ -47,6 +47,21 @@ A memória da GPU está com overclock de +2000.
 | **Motor** | [Betelgeuse](https://github.com/Betelgeuse-AI/Betelgeuse), baseado no llama.cpp | o mais rápido com 256K entre os que testamos |
 | **Draft** | [DFlash-2 `dflash-Muse-Glimmer-1.5-30B-Q4_K`](https://huggingface.co/ISTA-DASLab/Muse-Glimmer-1.5-30B-GSQ-RCO-GGUF), 1,88 GB | o draft oficial da Meta, em GGUF pela ISTA-DASLab: propõe 4 ou 15 tokens por vez, conforme o texto, e o modelo grande confere |
 | **Agente** | [Pi](https://github.com/earendil-works/pi) + [oppi](https://github.com/huggingface/oppi), da Hugging Face | lê, edita e roda código no seu projeto |
+
+## O ajuste que fizemos no motor
+
+O draft propõe vários tokens por vez e o modelo grande confere. Propor 15 é ótimo para código, mas em prosa quase todos são recusados, e a placa perde tempo conferindo. O motor só aceitava um tamanho fixo para tudo.
+
+Escrevemos um patch pequeno para o Betelgeuse que olha os acertos recentes e escolhe sozinho entre 4 e 15:
+
+| Média de 3 comparações | Código | Raciocínio | Prosa | Reescrita |
+|---|:---:|:---:|:---:|:---:|
+| Tamanho fixo de 15 | 104 tok/s | 78 | 32,7 | 298 |
+| **Tamanho automático** | **105** | **80** | **40,5 (+24%)** | **288** |
+
+Código e raciocínio empatam. A reescrita ficou 3% abaixo, dentro da variação normal, mas pode haver uma perda pequena. A qualidade não muda: o modelo grande continua conferindo cada token.
+
+Já vem ligado na imagem deste repositório. [Como funciona, o código e como usar no seu Betelgeuse](DETAIL.md#o-ajuste-que-fizemos-no-motor).
 
 ## Rode você também
 

@@ -67,7 +67,7 @@ Medido em 2026-12-24 nesta máquina, com 256K, `temperature 1.0 / top_p 0.95 / t
 "Reescrita" pede um arquivo Python de volta com duas funções renomeadas. As faixas juntam todas as rodadas de cada configuração.
 
 - **Cópia do contexto (`MUSE_COPY`):** `ngram-mod`, do llama.cpp. Quando os últimos 16 tokens já apareceram no texto, propõe o que vinha depois. Só ajuda quando há o que copiar.
-- **Tamanho automático (`MUSE_DRAFT_AUTO`):** conferir 15 chutes custa cerca de 1,4 vez o que custa conferir 4. Em prosa só 8% dos 15 são aceitos, então o draft cai para 4; nos outros textos fica em 15. É o patch [`0004`](docker/patches/0004-dflash2-auto-width.patch), nosso, e precisa da imagem deste repositório. O `0.038` é o custo de cada token a mais, em fração de uma rodada, medido aqui.
+- **Tamanho automático (`MUSE_DRAFT_AUTO`):** conferir 15 chutes custa cerca de 1,4 vez o que custa conferir 4. Em prosa só 8% dos 15 são aceitos, então o draft cai para 4; nos outros textos fica em 15. É um patch nosso, explicado em [O ajuste que fizemos no motor](#o-ajuste-que-fizemos-no-motor).
 - **A primeira versão do patch foi descartada:** ela também usava 7 e encurtava cedo demais. Prosa +20%, mas código -10%, raciocínio -12% e reescrita -7%.
 - **Tamanho fixo menor também perdeu:** com 4, prosa foi a 39, mas código caiu para 75 a 82 e reescrita para 92.
 
@@ -81,6 +81,140 @@ Medido em 2026-12-24 nesta máquina, com 256K, `temperature 1.0 / top_p 0.95 / t
 | 214.558 | 662 | 64,3 | 27,8 | 15.614 |
 
 O `bench/sanity.py` passou: 8/8, chamada de ferramenta certa e 3/3 códigos com 27 mil e com 219 mil tokens. A VRAM chegou a 15.916 MiB numa das rodadas.
+
+## O ajuste que fizemos no motor
+
+Um patch nosso para o Betelgeuse, de 2026-12-24. O DFlash-2 passa a escolher sozinho quantos tokens propor por rodada.
+
+**O problema.** Nesta placa, uma rodada leva cerca de 46 ms mais 1,75 ms por token do draft. Conferir 15 custa ~1,4 vez o que custa conferir 4. Em código, compensa. Em prosa, com só ~8% dos 15 aceitos, a maior parte desse tempo é perdida. Com um tamanho fixo é preciso escolher quem sai perdendo: com 4, a prosa ia a 39 tok/s, mas a reescrita caía de 203 para 92.
+
+**O que ele faz**, depois de cada rodada:
+
+1. Atualiza a chance de o próximo token do draft ser aceito, com peso maior para as últimas ~20 rodadas.
+2. Calcula quantos tokens por segundo renderia um draft de 4 e um de 15 com essa chance.
+3. Usa 4 só se o ganho esperado passar de 15%. Senão, usa 15.
+4. Espera pelo menos 8 rodadas entre uma troca e outra, e recomeça em 15 a cada resposta.
+
+**O que não muda.** O modelo grande continua conferindo cada token, então a qualidade é a mesma. Com o ajuste desligado, o tamanho do draft é o de antes. A cópia de trechos do contexto (`ngram-mod`) não é afetada.
+
+**Medições**, desligado / ligado em tok/s, cada célula com a mediana de 4 respostas:
+
+| Comparação | Código | Raciocínio | Prosa | Reescrita |
+|---|---|---|---|---|
+| 1, commit `6ead97b` | 105,6 / 104,8 | 82,8 / 84,8 | 32,2 / 43,4 | 300,2 / 283,5 |
+| 2, commit `6ead97b` | 98,3 / 105,2 | 75,5 / 78,8 | 32,2 / 39,0 | 277,5 / 288,3 |
+| 3, commit `1a584e5` | 108,4 / 106,4 | 75,3 / 77,3 | 33,6 / 39,0 | 315,7 / 291,2 |
+| **Média** | **104,1 / 105,5** | **77,9 / 80,3** | **32,7 / 40,5** | **297,8 / 287,7** |
+
+A prosa ganhou nas três. Código e raciocínio ficam dentro da variação entre rodadas iguais. A reescrita perdeu em duas das três: a média de -3% também cabe na variação, mas uma perda pequena não está descartada.
+
+**Limites.** Medido em uma placa, com um modelo, um draft e um pedido por vez.
+
+**O código:**
+
+| Arquivo | Para qual Betelgeuse | Como liga |
+|---|---|---|
+| [`docker/patches/0004-dflash2-auto-width.patch`](docker/patches/0004-dflash2-auto-width.patch) | `6ead97b`, o da imagem | variável `BEL_DRAFT_AUTO_COST=0.038` |
+| [`docker/upstream/0001-dflash2-auto-draft-length.patch`](docker/upstream/0001-dflash2-auto-draft-length.patch) | `main` em `1a584e5` (24/12) | flag `--spec-draft-auto-cost 0.038` |
+
+A lógica é a mesma nos dois e fica num arquivo novo, `common/draft-width.h`, com cerca de 55 linhas. O resto são poucas linhas em `common/speculative.cpp` e, no segundo, a flag. No segundo passaram os testes `test-arg-parser` e `test-speculative-rejection-sampling` do projeto; não há teste próprio para a escolha do tamanho. O patch não foi enviado ao Betelgeuse, e pode ser usado por quem quiser.
+
+### O que muda no código
+
+Trechos do patch para o `main` (`1a584e5`). Linhas com `+` são nossas, com `-` são do original e as outras já estavam lá.
+
+**1. O tamanho do draft deixa de ser fixo.** É a única linha do original que muda (`common/speculative.cpp`). Desligado, vale o valor de antes:
+
+```diff
+-            const int32_t n_block_tokens = n_block[seq_id];
++            const int32_t n_block_tokens = widths[seq_id].cost > 0.0f ? widths[seq_id].width + 1 : n_block[seq_id];
+```
+
+**2. O motor conta o que foi aceito.** Guarda quantos tokens propôs e, depois da conferência, quantos passaram. O `is_other` separa os acertos da cópia de contexto, que não entram na conta:
+
+```diff
++            widths[seq_id].sent = (int32_t) result.size();
++        }
++    }
++
++    void accept(llama_seq_id seq_id, uint16_t n_accepted, bool is_other) override {
++        if (!is_other) {
++            widths[seq_id].accept(n_accepted);
++        }
+```
+
+**3. Cada resposta começa do zero**, com 15:
+
+```diff
+             dflash2_seed[seq_id] = -1;
++            widths[seq_id].reset(this->params.n_max, this->params.auto_cost);
+```
+
+**4. A conta** (arquivo novo, `common/draft-width.h`): tokens esperados por unidade de tempo, para um draft de tamanho `w` e chance `p` de cada token passar:
+
+```diff
++    double rate(double p, int32_t w) const {
++        double tokens = 1.0;
++        double reach  = 1.0;
++        for (int32_t i = 0; i < w; ++i) {
++            tokens += reach *= p;
++        }
++        return tokens / (1.0 + cost * w);
++    }
+```
+
+**5. A decisão** (mesmo arquivo): a memória das últimas rodadas, a espera de 8 e a troca só com ganho claro. O `n_max / 4 + 1` dá 4 quando o máximo é 15:
+
+```diff
++        acc  = 0.95 * acc + n_accepted;
++        rej  = 0.95 * rej + (n_accepted < sent);
++        sent = 0;
++        if (++stay < 8) {
++            return;
++        }
++        // acceptance comes in bursts, which this estimate misses and long drafts use: go short only for a clear gain
++        const double  p     = (acc + 0.5) / (acc + rej + 1.0);
++        const int32_t brief = n_max / 4 + 1;
++        const int32_t next  = rate(p, brief) > 1.15 * rate(p, n_max) ? brief : n_max;
++        if (next != width) {
++            width = next;
++            stay  = 0;
++        }
+```
+
+**6. A flag nova** (`common/arg.cpp`), desligada por padrão:
+
+```diff
++        {"--spec-draft-auto-cost"}, "F",
++        "DFlash2: draft fewer tokens while few are accepted; F is the time to verify one more token as a fraction of a round without a draft, e.g. 0.04 (default: 0 = off)",
++        [](common_params & params, const std::string & value) {
++            params.speculative.draft.auto_cost = std::stof(value);
+```
+
+No total, 76 linhas novas e 1 trocada. A versão da imagem, para o `6ead97b`, tem a mesma lógica e troca a flag pela variável `BEL_DRAFT_AUTO_COST`.
+
+### Como usar
+
+**Neste repositório** já vem ligado. Para comparar, ponha `MUSE_DRAFT_AUTO=0` em `~/llm-muse/muse.env` e reinicie. Quem baixou a imagem antes de 2026-12-24 precisa baixar de novo; a antiga ignora o ajuste, sem avisar:
+
+```bash
+docker pull ghcr.io/l4tn/muse-glimmer-5060ti:sm120
+docker tag ghcr.io/l4tn/muse-glimmer-5060ti:sm120 betelgeuse-glimmer:sm120
+./scripts/start-muse.sh
+```
+
+A imagem sem o patch continua em `ghcr.io/l4tn/muse-glimmer-5060ti:sm120-betelgeuse-6ead97b`.
+
+**No seu Betelgeuse**, na pasta do código dele, antes de compilar:
+
+```bash
+git checkout 1a584e5
+git apply /caminho/muse-glimmer-5060ti/docker/upstream/0001-dflash2-auto-draft-length.patch
+```
+
+Com CUDA 13.3.1 no Ubuntu 24.04, esse commit só compilou aqui depois de acrescentar `#include <stdexcept>` em `src/llama-nemo-pager.h`. Isso não vem do patch.
+
+**Em outra placa**, o `0.038` pode ser outro. É o tempo de cada token a mais dividido pelo tempo de uma rodada sem draft. Meça a duração média de uma rodada com draft fixo de 4 (`t4`) e de 15 (`t15`): o valor é `(t15 - t4) / (15 × t4 - 4 × t15)`. Aqui, 53 e 72,25 ms dão 0,038.
 
 ## O que foi testado antes
 
@@ -112,7 +246,7 @@ Os cortes fazem o que prometem (mais chutes aceitos), mas a velocidade cai.
 
 O trecho escondido no texto foi achado em todos os tamanhos. Com 214 mil tokens no contexto, o código sai a cerca de metade da velocidade de um prompt curto. O `bench/sanity.py` passou: 8/8, chamada de ferramenta certa e 3/3 códigos com 27 mil e com 219 mil tokens.
 
-**O que limita hoje.** Em cada rodada, a placa confere 15 chutes do draft. Nos testes do Basalt com este modelo, cerca de 13% dos chutes são aceitos em prosa, 21% em conversa e 97% em texto estruturado. Encurtar o draft não resolve: neste motor, conferir 16 tokens custa quase o mesmo que conferir 8 ([medição do Betelgeuse](https://github.com/Betelgeuse-AI/Betelgeuse/blob/main/research/glimmer/g10/REPORT.md)), e por isso `GSQ_NMAX` 10 e 7 pioraram. O caminho é aceitar mais chutes ou perder menos tempo por rodada.
+**O que limitava, na leitura daquela hora.** Em cada rodada, a placa confere 15 chutes do draft. Nos testes do Basalt com este modelo, cerca de 13% dos chutes são aceitos em prosa, 21% em conversa e 97% em texto estruturado. Encurtar o draft não resolve: neste motor, conferir 16 tokens custa quase o mesmo que conferir 8 ([medição do Betelgeuse](https://github.com/Betelgeuse-AI/Betelgeuse/blob/main/research/glimmer/g10/REPORT.md)), e por isso `GSQ_NMAX` 10 e 7 pioraram. O caminho é aceitar mais chutes ou perder menos tempo por rodada. *Corrigido depois:* medido aqui, conferir 15 custa ~1,4 vez conferir 4, e encurtar compensa quando é [só na prosa](#o-ajuste-que-fizemos-no-motor).
 
 | Candidato | Muda o quê | Por que pode ganhar | Risco |
 |---|---|---|---|
@@ -181,7 +315,7 @@ O que essa comparação **não** diz:
 | RTX 50 com 16 GB | testado só na RTX 5060 Ti; deixe ~15 GB de VRAM livres |
 | Driver 580+ (Linux) ou 620+ (Windows) | no WSL2 vale o driver do Windows; **nunca** instale driver Linux dentro do WSL2 |
 | 16 GB de RAM | testado com `memory=13GB` no WSL2 |
-| ~25 GB livres em disco | 14,3 GB de modelo + imagem |
+| ~25 GB livres em disco | 14,5 GB de modelo + imagem |
 | Virtualização ligada na BIOS (AMD **SVM** / Intel **VT-x**) | só no Windows |
 
 **Windows 11, uma vez**, no PowerShell:

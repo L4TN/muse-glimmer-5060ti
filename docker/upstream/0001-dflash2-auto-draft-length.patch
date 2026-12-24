@@ -1,0 +1,168 @@
+From 94f66bc9ec54854231b878b7a03ca05e94830d04 Mon Sep 17 00:00:00 2001
+From: L4TN <75400361+L4TN@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 19:18:39 -0300
+Subject: [PATCH] speculative : shorten DFlash2 drafts while few tokens are
+ accepted
+
+Assisted-by: Claude Opus 5.6
+---
+ common/arg.cpp         |  7 ++++++
+ common/common.h        |  2 ++
+ common/draft-width.h   | 54 ++++++++++++++++++++++++++++++++++++++++++
+ common/speculative.cpp | 14 ++++++++++-
+ 4 files changed, 76 insertions(+), 1 deletion(-)
+ create mode 100644 common/draft-width.h
+
+diff --git a/common/arg.cpp b/common/arg.cpp
+index f6372d4..bc90178 100644
+--- a/common/arg.cpp
++++ b/common/arg.cpp
+@@ -4565,6 +4565,13 @@ common_params_context common_params_parser_init(common_params & params, llama_ex
+             params.speculative.draft.p_min = std::stof(value);
+         }
+     ).set_spec().set_examples({LLAMA_EXAMPLE_SPECULATIVE, LLAMA_EXAMPLE_SERVER, LLAMA_EXAMPLE_CLI}).set_env("LLAMA_ARG_SPEC_DRAFT_P_MIN"));
++    add_opt(common_arg(
++        {"--spec-draft-auto-cost"}, "F",
++        "DFlash2: draft fewer tokens while few are accepted; F is the time to verify one more token as a fraction of a round without a draft, e.g. 0.04 (default: 0 = off)",
++        [](common_params & params, const std::string & value) {
++            params.speculative.draft.auto_cost = std::stof(value);
++        }
++    ).set_spec().set_examples({LLAMA_EXAMPLE_SPECULATIVE, LLAMA_EXAMPLE_SERVER, LLAMA_EXAMPLE_CLI}).set_env("LLAMA_ARG_SPEC_DRAFT_AUTO_COST"));
+     add_opt(common_arg(
+         {"--spec-draft-backend-sampling"},
+         {"--no-spec-draft-backend-sampling"},
+diff --git a/common/common.h b/common/common.h
+index 100f3d6..f445147 100644
+--- a/common/common.h
++++ b/common/common.h
+@@ -350,6 +350,8 @@ struct common_params_speculative_draft {
+     float p_split = 0.1f; // speculative decoding split probability
+     float p_min   = 0.0f; // minimum speculative decoding probability (greedy)
+ 
++    float auto_cost = 0.0f; // DFlash2: shorten the draft when few tokens are accepted (0 = off)
++
+     bool backend_sampling = true; // offload draft sampling to the backend (default: on)
+ 
+     bool probabilistic = false; // sample the draft and verify by rejection, instead of argmax and match
+diff --git a/common/draft-width.h b/common/draft-width.h
+new file mode 100644
+index 0000000..874f02c
+--- /dev/null
++++ b/common/draft-width.h
+@@ -0,0 +1,54 @@
++#pragma once
++
++#include <algorithm>
++#include <cstdint>
++
++// Picks how many draft tokens to verify per round from how many were accepted lately: long drafts pay off in code, short ones in prose.
++// cost: time to verify one more token, as a fraction of a round without a draft (0 = off)
++struct common_draft_width {
++    float   cost  = 0.0f;
++    int32_t n_max = 0;
++    int32_t width = 0;
++    int32_t sent  = 0; // length of the draft being verified
++    int32_t stay  = 0; // rounds since the last change
++    double  acc   = 0.0;
++    double  rej   = 0.0;
++
++    void reset(int32_t n, float c) {
++        *this = {};
++        cost  = c;
++        n_max = width = n;
++    }
++
++    // expected tokens per unit of time when each draft token is accepted with probability p
++    double rate(double p, int32_t w) const {
++        double tokens = 1.0;
++        double reach  = 1.0;
++        for (int32_t i = 0; i < w; ++i) {
++            tokens += reach *= p;
++        }
++        return tokens / (1.0 + cost * w);
++    }
++
++    void accept(int32_t n_accepted) {
++        if (cost <= 0.0f || sent == 0) {
++            return;
++        }
++        // a fully accepted draft counts no rejection, so short drafts do not bias p
++        n_accepted = std::min(n_accepted, sent);
++        acc  = 0.95 * acc + n_accepted;
++        rej  = 0.95 * rej + (n_accepted < sent);
++        sent = 0;
++        if (++stay < 8) {
++            return;
++        }
++        // acceptance comes in bursts, which this estimate misses and long drafts use: go short only for a clear gain
++        const double  p     = (acc + 0.5) / (acc + rej + 1.0);
++        const int32_t brief = n_max / 4 + 1;
++        const int32_t next  = rate(p, brief) > 1.15 * rate(p, n_max) ? brief : n_max;
++        if (next != width) {
++            width = next;
++            stay  = 0;
++        }
++    }
++};
+diff --git a/common/speculative.cpp b/common/speculative.cpp
+index 16f9f54..73feff9 100644
+--- a/common/speculative.cpp
++++ b/common/speculative.cpp
+@@ -1,6 +1,7 @@
+ #include "speculative.h"
+ 
+ #include "common.h"
++#include "draft-width.h"
+ #include "ggml.h"
+ #include "ggml-cpp.h"
+ #include "llama.h"
+@@ -1635,12 +1636,15 @@ struct common_speculative_impl_draft_dflash2 final : public common_speculative_i
+     std::vector<std::mt19937> dflash2_rng;
+     std::vector<int64_t>      dflash2_seed;
+ 
++    std::vector<common_draft_width> widths;
++
+     common_speculative_impl_draft_dflash2(const common_params_speculative & params, uint32_t n_seq)
+         : common_speculative_impl_draft_dflash(params, n_seq, COMMON_SPECULATIVE_TYPE_DRAFT_DFLASH2)
+     {
+         selector_top_k = llama_model_dflash_selector_top_k(llama_get_model(this->params.ctx_dft));
+         dflash2_rng.resize(n_seq);
+         dflash2_seed.assign(n_seq, -1);
++        widths.resize(n_seq);
+ 
+         llama_set_embeddings_layer_inp_attn(this->params.ctx_tgt, true);
+ 
+@@ -1657,6 +1661,7 @@ struct common_speculative_impl_draft_dflash2 final : public common_speculative_i
+         if (seq_id >= 0 && seq_id < (llama_seq_id) n_seq) {
+             // reseed per request rather than per round, or two identical requests differ
+             dflash2_seed[seq_id] = -1;
++            widths[seq_id].reset(this->params.n_max, this->params.auto_cost);
+         }
+ 
+         common_speculative_impl_draft_dflash::begin(seq_id, prompt);
+@@ -1709,7 +1714,7 @@ struct common_speculative_impl_draft_dflash2 final : public common_speculative_i
+             auto & dp = dparams[seq_id];
+ 
+             const int32_t beg            = i_block_beg[seq_id];
+-            const int32_t n_block_tokens = n_block[seq_id];
++            const int32_t n_block_tokens = widths[seq_id].cost > 0.0f ? widths[seq_id].width + 1 : n_block[seq_id];
+ 
+             auto & result = *dp.result;
+ 
+@@ -1798,6 +1803,13 @@ struct common_speculative_impl_draft_dflash2 final : public common_speculative_i
+                     dp.result_conf->clear();
+                 }
+             }
++            widths[seq_id].sent = (int32_t) result.size();
++        }
++    }
++
++    void accept(llama_seq_id seq_id, uint16_t n_accepted, bool is_other) override {
++        if (!is_other) {
++            widths[seq_id].accept(n_accepted);
+         }
+     }
+ };
+-- 
+2.43.0
+
