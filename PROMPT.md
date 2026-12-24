@@ -26,7 +26,8 @@ Você é um engenheiro de sistemas. Suba o **Muse Glimmer 1.5 30B** com **256K d
 | 4. Modelo | `scripts/download-model.sh` | dois `OK` no SHA-256 |
 | 5. Servidor | `scripts/install-service.sh --enable` e `scripts/start-muse.sh` | uma geração real funciona (um `/v1/models` 200 não basta) |
 | 6. Validação | `bench/speed.py` e `bench/sanity.py teste 26000,204000` | `8/8`, chamada de ferramenta e `3/3` |
-| 7. Agente | `scripts/install-pi.sh` | `pi -p` cria e roda um arquivo numa pasta de teste |
+| 7. Ajuste | `bench/tune.py --apply`, depois `scripts/start-muse.sh` | a tabela final aparece e o servidor responde |
+| 8. Agente | `scripts/install-pi.sh` | `pi -p` cria e roda um arquivo numa pasta de teste |
 
 ## Entrega
 

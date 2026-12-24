@@ -8,3 +8,5 @@ bench/speed.jsonl
 bench/*_output.md
 bench/long_turn1_answer.md
 __pycache__/
+bench/tune.jsonl
+bench/filled.jsonl

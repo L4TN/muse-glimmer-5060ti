@@ -99,9 +99,25 @@ wsl -d Ubuntu-24.04 -- tail -f ~/llm-muse/bel-server.log
 curl.exe http://127.0.0.1:18080/health
 ```
 
+**Com dois cliques:** copie [`start-muse.bat`](scripts/windows/start-muse.bat) e [`stop-muse.bat`](scripts/windows/stop-muse.bat) para a Área de Trabalho. No PowerShell, trocando `<usuario>` pelo seu nome no Ubuntu:
+
+```powershell
+Copy-Item \\wsl.localhost\Ubuntu-24.04\home\<usuario>\llm-muse\muse-glimmer-5060ti\scripts\windows\*.bat ([Environment]::GetFolderPath('Desktop'))
+```
+
 No log, `processing task` é um pedido chegando e o `tokens per second` da linha `eval time` é a velocidade da resposta, mostrada quando ela termina.
 
 No Windows, o WSL2 desliga quando nada o está usando e leva o Muse junto. Para ele ficar no ar e subir com o Windows, [instale a tarefa de logon](DETAIL.md#instalação).
+
+## Dá para ir mais rápido?
+
+Talvez no seu PC. Na máquina de referência testamos cinco ajustes do próprio motor em 2026-12-24 e nenhum ganhou, então a configuração segue a mesma. Este comando mede cada um e só fica com o que ganhar duas vezes:
+
+```bash
+python3 bench/tune.py --apply && ./scripts/start-muse.sh
+```
+
+[O que ele testa e por quê](DETAIL.md#passar-dos-113--82--35).
 
 ## Quer entender?
 

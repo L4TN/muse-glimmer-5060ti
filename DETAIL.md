@@ -51,12 +51,79 @@ A última linha é a mediana de 4 medições (cada uma, mediana de 3 execuções
 - Draft com 10 ou 7 tokens por rodada: código caiu de 115 para 97 e 89 tok/s.
 - A primeira versão lê um texto enorme e novo ~2x mais rápido (1.348 contra ~674 tok/s), mas decodifica bem mais devagar. O código e as medições dela estão no [histórico, no commit `ba49f75`](https://github.com/L4TN/muse-glimmer-5060ti/tree/ba49f75).
 
+## Passar dos 113 / 82 / 35
+
+Hipóteses tiradas do código do motor e de testes de outras pessoas. **As quatro primeiras foram medidas aqui em 2026-12-24 e nenhuma ganhou**, então a configuração não mudou. As do Basalt não foram testadas.
+
+**Resultado do `bench/tune.py`** (16 GB de RAM, GSQ-RCO no Betelgeuse, 256K, `temperature 1.0 / top_p 0.95 / top_k 64`, mediana de 3; entre parênteses, chutes do draft aceitos). Para trocar, um candidato precisa ganhar 5% na média sem perder 5% em nenhum dos três textos:
+
+| Candidato | Código | Raciocínio | Prosa | Média | VRAM MiB |
+|---|---|---|---|---|---|
+| **atual** (mantido) | 107,4 (41%) | 72,6 (26%) | 31,9 (7%) | 62,9 | 15.591 |
+| `grafo` | 99,0 (39%) | 87,3 (30%) | 33,0 (8%) | 65,8 | 15.591 |
+| `prob` | 112,7 (44%) | 70,4 (25%) | 34,8 (8%) | 65,1 | 15.579 |
+| `prob-grafo` | 99,9 (40%) | 75,4 (28%) | 32,1 (7%) | 62,3 | 15.576 |
+| `corte-30` | 97,2 (44%) | 65,6 (31%) | 29,8 (17%) | 57,5 | 15.570 |
+| `corte-60` | 90,5 (65%) | 58,0 (61%) | 28,5 (53%) | 53,1 | 15.576 |
+
+Os cortes fazem o que prometem (mais chutes aceitos), mas a velocidade cai.
+
+**A configuração atual mediu menos que os 113 / 82 / 35 da tabela de cima.** No mesmo dia, com a mesma configuração, o `bench/speed.py` deu 108,9 / 79,6 / 33,6 numa rodada e 103,3 / 65,6 / 32,9 em outra. Raciocínio foi o que mais variou.
+
+**Com o contexto cheio** (`bench/filled.py`, duas rodadas da mesma configuração, escritas como primeira / segunda):
+
+| Tokens no contexto | Leitura tok/s | Código tok/s | Prosa tok/s | VRAM MiB |
+|---|---|---|---|---|
+| 33.636 | 889 / 883 | 85,7 / 70,5 | 31,2 / 29,2 | 15.685 |
+| 68.104 | 838 / 835 | 80,1 / 60,9 | 28,3 / 26,3 | 15.676 |
+| 137.026 | 740 / 738 | 61,4 / 73,5 | 25,8 / 24,8 | 15.684 |
+| 214.558 | 655 / 653 | 53,1 / 54,4 | 22,2 / 22,8 | 15.629 |
+
+O trecho escondido no texto foi achado em todos os tamanhos. Com 214 mil tokens no contexto, o código sai a cerca de metade da velocidade de um prompt curto. O `bench/sanity.py` passou: 8/8, chamada de ferramenta certa e 3/3 códigos com 27 mil e com 219 mil tokens.
+
+**O que limita hoje.** Em cada rodada, a placa confere 15 chutes do draft. Nos testes do Basalt com este modelo, cerca de 13% dos chutes são aceitos em prosa, 21% em conversa e 97% em texto estruturado. Encurtar o draft não resolve: neste motor, conferir 16 tokens custa quase o mesmo que conferir 8 ([medição do Betelgeuse](https://github.com/Betelgeuse-AI/Betelgeuse/blob/main/research/glimmer/g10/REPORT.md)), e por isso `GSQ_NMAX` 10 e 7 pioraram. O caminho é aceitar mais chutes ou perder menos tempo por rodada.
+
+| Candidato | Muda o quê | Por que pode ganhar | Risco |
+|---|---|---|---|
+| `prob` | `--spec-draft-sampling probabilistic` | Com `temperature 1.0`, hoje um chute só vale se for igual ao token sorteado. Neste modo ele é aceito na proporção em que os dois modelos concordam | pode piorar código, onde o modelo grande tem mais certeza que o draft |
+| `corte-30`, `corte-60` | `--spec-draft-p-min` | não confere chutes de baixa confiança; em prosa sobra uma rodada curta | ganho só se a rodada curta for mesmo mais barata |
+| `grafo` | `--cuda-graph-min-free-mib 96` | o motor desliga os grafos CUDA com menos de 256 MiB livres, e aqui a VRAM chega a 15,9 de 16,3 GB | nenhum ganho se já estavam ligados |
+| `basalt-*` | motor [Basalt](https://github.com/jesdga95/basalt) 0.11.0 com packs [STQ](https://huggingface.co/florian862-art/Muse-Glimmer-1.5-30B-STQ-Basalt) | kernels próprios para RTX 50. Numa RTX 5070 Ti, que tem o dobro da banda, fez 171 em conversa, 609 em estruturado e 122 em prosa | menos contexto ou menos qualidade, veja abaixo |
+
+Os quatro primeiros usam a imagem de hoje, o mesmo modelo e os mesmos 256K, e não mudam a qualidade da resposta.
+
+```bash
+python3 bench/tune.py --list                     # o que será testado
+python3 bench/tune.py --apply                    # ~30 min: mede, repete a disputa com o atual e grava o vencedor em muse.env
+```
+
+**Para incluir o Basalt no teste:**
+
+```bash
+docker build -t basalt:0.11.0 docker/basalt/     # pacote oficial com hash conferido, não compila nada
+./scripts/download-model.sh stq30                # 14,9 GB; stq25 tem 13,3 GB
+python3 bench/tune.py --only basalt-128k,basalt-256k-nvfp4
+```
+
+| Opção no Basalt | Contexto | Fidelidade ao original (mesmo próximo token) | VRAM necessária, por conta |
+|---|---|---|---|
+| STQ 3.0 bpw, KV `int8` | 128K | 92,4% | 14.811 MiB |
+| STQ 3.0 bpw, KV `nvfp4` | 256K | menor: o autor do pack não recomenda este KV | 15.065 MiB |
+| STQ 2.5 bpw, KV `int8` | 256K | 89,6% | 14.318 MiB |
+
+A conta não inclui o que o Windows usa (~0,7 GB aqui). Se não couber, o Basalt se recusa a subir e diz quanto falta. O autor dos packs espera só 16K a 32K para o de 3.0 bpw no Windows, então pode não caber. Para usar: `MUSE_ENGINE=basalt`, `MUSE_CTX` e, se quiser, `MUSE_PACK=stq25` em `muse.env`.
+
+O `tune.py` mostra o Basalt na tabela, mas nunca o escolhe sozinho, porque ele troca contexto ou qualidade por velocidade.
+
 ## Conferir na sua máquina
 
 ```bash
 python3 bench/speed.py teste                   # a tabela de velocidade, ~1 a 2 min
 python3 bench/sanity.py teste 26000,204000     # 8 perguntas, 1 ferramenta e 3 códigos escondidos em texto longo, ~6 min
+python3 bench/filled.py teste                  # velocidade da resposta com 32K, 64K, 128K e 200K já preenchidos, ~20 min
 ```
+
+As velocidades da tabela principal são de prompts curtos dentro de uma janela de 256K. Com a janela cheia são menores, como mostra [o resultado do `filled.py`](#passar-dos-113--82--35).
 
 Na máquina de referência: `QA 8/8`, uma chamada `get_weather` e `3/3` em ~27 mil e ~219 mil tokens (o maior leva ~5,5 min para ser lido, ~650 tok/s). O `sanity.py` pega um modelo quebrado; **não** mede qualidade. Mediu em outra placa? Abra uma issue com a saída e o modelo da GPU.
 
@@ -155,6 +222,11 @@ As dependências do Pi vêm do npm sem versão travada. Na primeira vez que abre
 | `MUSE_MEM_LIMIT` | `11g` | teto de RAM do contêiner |
 | `GSQ_NMAX` | `15` | tokens por rodada do draft |
 | `GSQ_CACHE_RAM` | `2048` | cache de prompts na RAM, em MiB |
+| `MUSE_DRAFT_SAMPLING` | vazio (`greedy`) | `probabilistic` aceita chutes por rejeição |
+| `MUSE_DRAFT_PMIN` | vazio (0) | corta o draft no primeiro chute abaixo desta confiança, como `0.3` |
+| `MUSE_GRAPH_MIN_FREE` | vazio (256) | MiB livres exigidos para usar grafos CUDA |
+| `MUSE_ENGINE` | `betelgeuse` | `basalt` usa `scripts/basalt-run.sh` |
+| `MUSE_PACK`, `MUSE_BASALT_KV`, `MUSE_VRAM_RESERVE` | `stq30`, `int8`, `300` | só no Basalt; lá o padrão de `MUSE_CTX` é `131072` |
 
 ## Problemas comuns
 
@@ -178,6 +250,7 @@ Log do servidor: `~/llm-muse/bel-server.log`.
 - [BasinKV](https://github.com/zellige-ai/basinkv) (Apache-2.0): compilado junto na imagem.
 - [Pi](https://github.com/earendil-works/pi) e [oppi](https://github.com/huggingface/oppi) (Apache-2.0): o agente.
 - [BlackwellXceed-Dense](https://github.com/wjsghk7664/BlackwellXceed-Dense): usado na comparação.
+- [Basalt](https://github.com/jesdga95/basalt) (MIT): motor alternativo, com packs [STQ](https://huggingface.co/florian862-art/Muse-Glimmer-1.5-30B-STQ-Basalt) da comunidade.
 - Meta: o modelo Muse Glimmer 1.5, sujeito também à `USAGE_POLICY.md` dela.
 
 Scripts e documentação deste repositório: MIT. Não há pesos nem código dos motores aqui.
