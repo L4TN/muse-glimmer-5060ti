@@ -53,7 +53,33 @@ A última linha é a mediana de 4 medições (cada uma, mediana de 3 execuções
 
 ## Passar dos 113 / 82 / 35
 
-Hipóteses tiradas do código do motor e de testes de outras pessoas. **Nenhuma foi medida nesta máquina ainda**: o `bench/tune.py` mede todas e só troca a configuração se o ganho se repetir.
+Hipóteses tiradas do código do motor e de testes de outras pessoas. **As quatro primeiras foram medidas aqui em 2026-12-24 e nenhuma ganhou**, então a configuração não mudou. As do Basalt não foram testadas.
+
+**Resultado do `bench/tune.py`** (16 GB de RAM, GSQ-RCO no Betelgeuse, 256K, `temperature 1.0 / top_p 0.95 / top_k 64`, mediana de 3; entre parênteses, chutes do draft aceitos). Para trocar, um candidato precisa ganhar 5% na média sem perder 5% em nenhum dos três textos:
+
+| Candidato | Código | Raciocínio | Prosa | Média | VRAM MiB |
+|---|---|---|---|---|---|
+| **atual** (mantido) | 107,4 (41%) | 72,6 (26%) | 31,9 (7%) | 62,9 | 15.591 |
+| `grafo` | 99,0 (39%) | 87,3 (30%) | 33,0 (8%) | 65,8 | 15.591 |
+| `prob` | 112,7 (44%) | 70,4 (25%) | 34,8 (8%) | 65,1 | 15.579 |
+| `prob-grafo` | 99,9 (40%) | 75,4 (28%) | 32,1 (7%) | 62,3 | 15.576 |
+| `corte-30` | 97,2 (44%) | 65,6 (31%) | 29,8 (17%) | 57,5 | 15.570 |
+| `corte-60` | 90,5 (65%) | 58,0 (61%) | 28,5 (53%) | 53,1 | 15.576 |
+
+Os cortes fazem o que prometem (mais chutes aceitos), mas a velocidade cai.
+
+**A configuração atual mediu menos que os 113 / 82 / 35 da tabela de cima.** No mesmo dia, com a mesma configuração, o `bench/speed.py` deu 108,9 / 79,6 / 33,6 numa rodada e 103,3 / 65,6 / 32,9 em outra. Raciocínio foi o que mais variou.
+
+**Com o contexto cheio** (`bench/filled.py`, duas rodadas da mesma configuração, escritas como primeira / segunda):
+
+| Tokens no contexto | Leitura tok/s | Código tok/s | Prosa tok/s | VRAM MiB |
+|---|---|---|---|---|
+| 33.636 | 889 / 883 | 85,7 / 70,5 | 31,2 / 29,2 | 15.685 |
+| 68.104 | 838 / 835 | 80,1 / 60,9 | 28,3 / 26,3 | 15.676 |
+| 137.026 | 740 / 738 | 61,4 / 73,5 | 25,8 / 24,8 | 15.684 |
+| 214.558 | 655 / 653 | 53,1 / 54,4 | 22,2 / 22,8 | 15.629 |
+
+O trecho escondido no texto foi achado em todos os tamanhos. Com 214 mil tokens no contexto, o código sai a cerca de metade da velocidade de um prompt curto. O `bench/sanity.py` passou: 8/8, chamada de ferramenta certa e 3/3 códigos com 27 mil e com 219 mil tokens.
 
 **O que limita hoje.** Em cada rodada, a placa confere 15 chutes do draft. Nos testes do Basalt com este modelo, cerca de 13% dos chutes são aceitos em prosa, 21% em conversa e 97% em texto estruturado. Encurtar o draft não resolve: neste motor, conferir 16 tokens custa quase o mesmo que conferir 8 ([medição do Betelgeuse](https://github.com/Betelgeuse-AI/Betelgeuse/blob/main/research/glimmer/g10/REPORT.md)), e por isso `GSQ_NMAX` 10 e 7 pioraram. O caminho é aceitar mais chutes ou perder menos tempo por rodada.
 
@@ -97,7 +123,7 @@ python3 bench/sanity.py teste 26000,204000     # 8 perguntas, 1 ferramenta e 3 c
 python3 bench/filled.py teste                  # velocidade da resposta com 32K, 64K, 128K e 200K já preenchidos, ~20 min
 ```
 
-O `filled.py` cobre um número que ainda falta aqui: as velocidades da tabela são de prompts curtos dentro de uma janela de 256K, não com a janela cheia.
+As velocidades da tabela principal são de prompts curtos dentro de uma janela de 256K. Com a janela cheia são menores, como mostra [o resultado do `filled.py`](#passar-dos-113--82--35).
 
 Na máquina de referência: `QA 8/8`, uma chamada `get_weather` e `3/3` em ~27 mil e ~219 mil tokens (o maior leva ~5,5 min para ser lido, ~650 tok/s). O `sanity.py` pega um modelo quebrado; **não** mede qualidade. Mediu em outra placa? Abra uma issue com a saída e o modelo da GPU.
 

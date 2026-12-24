@@ -111,7 +111,7 @@ No Windows, o WSL2 desliga quando nada o está usando e leva o Muse junto. Para 
 
 ## Dá para ir mais rápido?
 
-Talvez. Há ajustes do próprio motor que ainda não testamos, sem perder qualidade nem contexto. Este comando mede cada um no seu PC e só fica com o que ganhar duas vezes:
+Talvez no seu PC. Na máquina de referência testamos cinco ajustes do próprio motor em 2026-12-24 e nenhum ganhou, então a configuração segue a mesma. Este comando mede cada um e só fica com o que ganhar duas vezes:
 
 ```bash
 python3 bench/tune.py --apply && ./scripts/start-muse.sh
