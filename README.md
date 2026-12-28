@@ -8,19 +8,25 @@
 
 Tudo local: sem nuvem, sem assinatura e sem mandar seu código para ninguém. As 52 camadas do modelo, o draft e o contexto inteiro ficam na VRAM. Com 235 mil tokens já lidos, ele ainda escreve código a 87 tok/s e achou 3 de 3 informações escondidas no texto.
 
-> **In English:** a 30B dense model with 256K context on a single 16 GB RTX 5060 Ti, at 212 tok/s on new code, 351 when rewriting a file, 179 on reasoning and 71 on prose. Quant: `Muse-Glimmer-1.5-30B-STQ-3.00bpw-Attn3.50.basalt`. Engine: Basalt at commit `9890995`, int8 KV, `kv-resident: auto`, no VRAM reserve. OpenAI-compatible API, a web chat and a coding agent (Pi + oppi). [Exact settings and numbers](DETAIL.md).
+> **In English:** a 30B dense model that scores above Claude Opus 4.8 and close to Haiku 5.5 on Artificial Analysis' Progress Index (323 vs 317 and 327, original weights), with 256K context on a single 16 GB RTX 5060 Ti, at 212 tok/s on new code, 351 when rewriting a file, 179 on reasoning and 71 on prose. Quant: `Muse-Glimmer-1.5-30B-STQ-3.00bpw-Attn3.50.basalt`. Engine: Basalt at commit `9890995`, int8 KV, `kv-resident: auto`, no VRAM reserve. OpenAI-compatible API, a web chat and a coding agent (Pi + oppi). [Exact settings and numbers](DETAIL.md).
 
-## Nível de Opus em programação, dentro de casa
+## Nível de Claude Opus 4.8, dentro de casa
 
-No DeepSWE v1.1, que mede agentes resolvendo tarefas longas de engenharia em repositórios reais, o Muse passa o Claude Opus 4.8, de maio de 2026, e empata com o Opus 5:
+Em maio de 2026, o Opus 4.8 era o Opus mais novo da Anthropic. Hoje um modelo aberto de 30B passa dele, encosta no Haiku 5.5 e cabe numa placa de vídeo comum:
 
-| Modelo | DeepSWE v1.1 | Pesos |
-|---|:---:|---|
-| **Muse Glimmer 1.5 30B** (xhigh) | **74,1%** | **abertos: você baixa e roda** |
-| Claude Opus 5 (max) | 74% ± 4 | fechados, só na nuvem |
-| Claude Opus 4.8 (max) | 59% ± 2 | fechados, só na nuvem |
+| Modelo | Capacidade geral<br>(Progress Index) | Programação<br>(DeepSWE v1.1) | Onde roda | Preço por 1M de tokens<br>(entrada / saída) |
+|---|:---:|:---:|---|:---:|
+| Claude Opus 5 (max) | 335 | 74% ± 4 | só na nuvem | US$ 5 / 25 |
+| Claude Haiku 5.5 (max) | 327 | – | só na nuvem | pago |
+| **Muse Glimmer 1.5 30B** (xhigh) | **323** | **74,1%** | **no seu PC** | **só a energia** |
+| Claude Opus 4.8 (max) | 317 | 59% ± 2 | só na nuvem | US$ 5 / 25 |
 
-<sub>Muse: [medido pela Meta](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B) com os pesos originais. Opus: [ranking oficial do DeepSWE](https://deepswe.datacurve.ai/). Aqui roda a versão de 3 bits, e não repetimos o DeepSWE com ela. O empate é em programação: em inteligência geral, os Opus atuais seguem bem à frente. [O que essa comparação não diz](DETAIL.md#comparação-com-o-claude-opus).</sub>
+- **Acima do Opus 4.8** nas duas medidas.
+- **A 4 pontos do Haiku 5.5** em capacidade geral.
+- **Empatado com o Opus 5 em programação**, no teste da Meta.
+- **O melhor modelo aberto com menos de 40B**, [segundo a Artificial Analysis](https://artificialanalysis.ai/articles/meta-muse-glimmer-1-5).
+
+<sub>Capacidade geral: [Artificial Analysis](https://artificialanalysis.ai/models/claude-opus-5), independente, consultada em 2026-12-28. DeepSWE: Opus no [ranking oficial](https://deepswe.datacurve.ai/); Muse [medido pela própria Meta](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B). As notas são do modelo original; aqui roda a versão de 3 bits, que deve ficar um pouco abaixo e não refez esses testes. O topo atual, como o Opus 5.6 (367), segue à frente. [O que essa comparação não diz](DETAIL.md#comparação-com-os-modelos-claude).</sub>
 
 ## O PC que faz isso
 

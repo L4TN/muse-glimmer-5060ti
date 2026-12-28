@@ -90,21 +90,32 @@ python3 bench/sanity.py teste 26000,204000     # 8 perguntas, 1 ferramenta e 3 c
 
 O `tune.py` para o servidor e o liga com cada configuração; depois dele, rode `./scripts/start-muse.sh`. Os outros usam o que já está no ar. Mediu em outra placa? Abra uma issue com a saída e o modelo da GPU.
 
-## Comparação com o Claude Opus
+## Comparação com os modelos Claude
 
-Consultado em 2026-12-22:
+Consultado em 2026-12-28:
 
-| Modelo | DeepSWE v1.1 | Quem mediu |
-|---|---|---|
-| Muse Glimmer 1.5 30B (xhigh) | 74,1% | [Meta, no model card](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B), com o `mini_swe_agent_v2` |
-| Claude Opus 5 (max) | 73,6% ± 3,9 | [ranking oficial](https://deepswe.datacurve.ai/), com o mini-swe-agent |
-| Claude Opus 4.8 (max) | 59,0% ± 1,8 | ranking oficial, com o mini-swe-agent |
+| Modelo | Progress Index v1 | DeepSWE v1.1 | Intelligence Index v5.1 |
+|---|:---:|:---:|:---:|
+| Claude Opus 5.6 (max) | 367 | – | 65 |
+| Claude Opus 5 (max) | 335 | 73,6% ± 3,9 | – |
+| Claude Haiku 5.5 (max) | 327 | – | 34 |
+| Claude Opus 5 (medium) | 324 | – | – |
+| **Muse Glimmer 1.5 30B (xhigh)** | **323** | **74,1%** | **31** |
+| Claude Opus 4.8 (max) | 317 | 59,0% ± 1,8 | – |
+| Qwen4 35B A3B (xhigh) | 305 | 63,0% | 24 |
+
+Um traço quer dizer que não achamos a nota.
+
+- **Progress Index** ([Opus 5](https://artificialanalysis.ai/models/claude-opus-5), [Opus 4.8](https://artificialanalysis.ai/models/claude-opus-4-8)): estimativa da Artificial Analysis que põe modelos novos e antigos na mesma régua, a partir das avaliações dela.
+- **DeepSWE:** os Claude vêm do [ranking oficial](https://deepswe.datacurve.ai/), com o mini-swe-agent. O Muse e o Qwen4 vêm da [Meta](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B), com o `mini_swe_agent_v2`.
+- **Intelligence Index:** [Artificial Analysis](https://artificialanalysis.ai/leaderboards/models).
 
 O que essa comparação **não** diz:
 
-- **É um benchmark só, e a nota do Muse é da própria Meta.** Em 2026-12-22 o Muse não estava no ranking oficial.
-- **A nota é do modelo original, sem compressão.** Não rodamos o DeepSWE na versão de 3 bits, e a nota foi obtida com outro agente, não com o Pi + oppi.
-- **Não vale para inteligência geral.** No [índice da Artificial Analysis](https://artificialanalysis.ai/articles/meta-muse-glimmer-1-5) v5.1, o Muse marca 31, o maior entre os modelos abertos com menos de 40B. O Claude Opus 5.6 marca 65 e o Claude Haiku 5.5, 34.
+- **As notas são do modelo original, sem compressão.** A versão de 3 bits que roda aqui deve ficar um pouco abaixo. Não medimos quanto, e a vantagem de 6 pontos sobre o Opus 4.8 pode sumir.
+- **O empate com o Opus 5 em programação não foi confirmado por terceiros.** O Muse não está no ranking oficial do DeepSWE, atualizado em 2026-09-22.
+- **Conhecimento geral é o ponto fraco.** No AA-Omniscience, o Muse acerta 21% e se recusa a responder 51% das perguntas.
+- **Os modelos de nuvem atuais seguem à frente**, com folga.
 
 ## Instalação
 
