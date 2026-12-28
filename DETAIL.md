@@ -32,6 +32,9 @@ The `basalt_config.json` that [`scripts/basalt-run.sh`](scripts/basalt-run.sh) g
     "kv-resident": "auto",
     "vram-reserve-mib": 0,
     "checkpoint-pool-mib": 1024,
+    "conversation-cache-mib": 3072,
+    "conversation-cache-slots": 8,
+    "conversation-cache-min-tokens": 4096,
     "temperature": 1.0,
     "top-p": 0.95,
     "top-k": 64
@@ -47,6 +50,15 @@ The `basalt_config.json` that [`scripts/basalt-run.sh`](scripts/basalt-run.sh) g
 3. **`vram-reserve-mib: 0`.** With 300, 4 of the 13 global context layers went to RAM; with 100, 3 did; with 0, none. The log confirms it: `the whole KV fits, all 13 global layers in VRAM`.
 
 The card holds 11.50 GiB of model and draft, and up to 1.96 GiB of context and working memory. The context grows as it is used.
+
+**Conversation cache:** the server runs one conversation at a time. Claude Code also sends short requests of its own (about 725 tokens here), and without this cache they pushed the main conversation out, so the next message read all of it again. With `conversation-cache-mib: 3072`, up to 8 conversations wait in RAM and return to the card. Requests under 4,096 tokens are not kept, so they cannot push a long one out.
+
+| Conversation, right after 2 short requests | Tokens reused | Time to the first token |
+|---|---|---|
+| 64,503 tokens, cache off | 0 | 39.6 s |
+| 65,530 tokens, cache on | 65,387 | 1.0 s |
+
+Both come from the server log of real Claude Code use, one case each. A 65,000-token conversation took about 0.6 GiB of RAM. A new conversation is still read from the start, and so is one whose beginning changed. With the cache on, one 65,941-token request was still read in full (41 s); we did not find out why.
 
 ## The numbers
 
@@ -204,7 +216,7 @@ claude
 - **`CLAUDE_CODE_MAX_CONTEXT_TOKENS`:** without it, Claude Code assumed a 1M context for Muse and would compact the conversation too late.
 - **Effort works:** the level you choose in Claude Code (`claude --effort low`, or `/effort`) reaches Muse: `low`, `medium`, `high` and `xhigh` are Muse's own levels, and `max` is the same as `xhigh`. Claude Code sent `high` when we chose none.
 - **Tested here:** Claude Code 2.1.358 on Windows ran a Python file, found the bug, fixed it and ran it again, in 34 s. That is one small task, not a benchmark.
-- **One request at a time:** parallel subagents wait in line.
+- **One request at a time:** parallel subagents wait in line. The [conversation cache](#the-configuration) keeps the main conversation from being read again after them.
 - **Not supported by Anthropic:** it [does not support](https://code.claude.com/docs/en/llm-gateway) Claude Code with non-Claude models, so some features may fail. Vision is off in this setup.
 
 **From another PC:** see [the next section](#use-it-from-another-pc-tailscale).
@@ -306,6 +318,7 @@ curl https://<machine>.<tailnet>.ts.net/v1/chat/completions \
 | `MUSE_VRAM_RESERVE` | `0` | MiB of VRAM kept free; `300` if other programs use the card |
 | `MUSE_KV_RESIDENT` | `auto` | where the context lives |
 | `MUSE_BASALT_KV` | `int8` | context format |
+| `MUSE_CONV_CACHE` | `3072` | MiB of RAM for waiting conversations; `0` turns it off |
 | `MUSE_PACK` | `stq30` | `stq25` is smaller and loses quality; not measured here |
 | `MUSE_HOST` | `127.0.0.1` | `0.0.0.0` opens it to the network, **without a password** |
 | `MUSE_PORT` | `18080` | |
@@ -319,6 +332,7 @@ curl https://<machine>.<tailnet>.ts.net/v1/chat/completions \
 | `HCS_E_HYPERV_NOT_INSTALLED` | virtualization is off in the BIOS: turn on SVM (AMD) or VT-x (Intel) |
 | It does not start, or little VRAM is free | another LLM server or a game is on the GPU: close it, or install with `install-service.sh --conflicts other.service` |
 | It gets slow or crashes midway | VRAM is full: close the heavy browser, use `MUSE_VRAM_RESERVE=300` or `MUSE_CTX=131072` |
+| About 40 s of silence before each answer in a long conversation | it is being read again: a `done` line in the server log with `/0c` means nothing was reused. Keep `MUSE_CONV_CACHE` on |
 | `missing ...basalt: run scripts/download-model.sh` | you updated from an earlier version: build the image and download the new model |
 | Slow to load | the model is on `/mnt/c` or `/mnt/d`: keep it inside Ubuntu |
 | It stops on its own after a while | WSL2 shut down: use `install-logon-task.ps1` or `start-muse.ps1` |

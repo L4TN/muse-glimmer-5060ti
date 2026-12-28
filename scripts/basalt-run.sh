@@ -12,6 +12,7 @@ export MUSE_CTX="${MUSE_CTX:-262144}"
 export MUSE_BASALT_KV="${MUSE_BASALT_KV:-int8}"             # int8 | nvfp4 (half the size, lossy) | fp16
 export MUSE_VRAM_RESERVE="${MUSE_VRAM_RESERVE:-0}"          # MiB left free; 300 here pushed part of the KV to RAM and halved full-context speed
 export MUSE_KV_RESIDENT="${MUSE_KV_RESIDENT:-auto}"         # auto: KV in VRAM, and only what does not fit goes to RAM
+export MUSE_CONV_CACHE="${MUSE_CONV_CACHE:-3072}"           # MiB of RAM for parked conversations, so a side request does not force a full re-read; 0 = off
 export MUSE_TEMP="${MUSE_TEMP:-1.0}" MUSE_TOP_P="${MUSE_TOP_P:-0.95}" MUSE_TOP_K="${MUSE_TOP_K:-64}"
 MUSE_BASALT_IMAGE="${MUSE_BASALT_IMAGE:-basalt-muse:9890995}"  # docker/basalt/Dockerfile
 MUSE_MEM_LIMIT="${MUSE_MEM_LIMIT:-11g}"
@@ -33,6 +34,8 @@ config = {
         "model": "/models/" + e["MUSE_FILE"], "alias": e["MUSE_ALIAS"], "gpu": 0,
         "kv": e["MUSE_BASALT_KV"], "max-context": int(e["MUSE_CTX"]), "max-running": 1, "spec": 16,
         "vision": "off", "kv-resident": e["MUSE_KV_RESIDENT"], "vram-reserve-mib": int(e["MUSE_VRAM_RESERVE"]), "checkpoint-pool-mib": 1024,
+        # short requests (titles, checks) are not parked, so they cannot push a long conversation out
+        "conversation-cache-mib": int(e["MUSE_CONV_CACHE"]), "conversation-cache-slots": 8, "conversation-cache-min-tokens": 4096,
         "temperature": float(e["MUSE_TEMP"]), "top-p": float(e["MUSE_TOP_P"]), "top-k": int(e["MUSE_TOP_K"]),
     }],
     # 503 while loading: start-muse.sh takes a 200 as ready
