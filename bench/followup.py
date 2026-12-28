@@ -29,15 +29,14 @@ def turn(max_tokens):
 
 
 a, t, n, w = turn(400)
-print("%s: %d tokens lidos a %.0f tok/s (%.0fs), codigos %d/3" % (label, t.get("prompt_n", 0), t.get("prompt_per_second", 0),
+print("%s: read %d tokens at %.0f tok/s (%.0fs), codes %d/3" % (label, t.get("prompt_n", 0), t.get("prompt_per_second", 0),
       t.get("prompt_ms", 0) / 1000, sum(c in a for c in sec.values())), flush=True)
-for kind, q in (("codigo", "Now ignore the notes. Write a complete Python 3 module lru.py implementing a thread-safe LRU cache class with get/put/delete, "
+for kind, q in (("code", "Now ignore the notes. Write a complete Python 3 module lru.py implementing a thread-safe LRU cache class with get/put/delete, "
                  "type hints and docstrings, followed by a unittest test class. Output only the code in one block."),
-                ("prosa", "Agora explique em portugues, em cerca de 350 palavras, como funciona a decodificacao especulativa em modelos de linguagem, "
-                 "para um publico leigo."),
-                ("codigo2", "Now write a TypeScript event emitter with typed events, once, off and wildcard listeners, plus tests. Output only the code.")):
+                ("prose", "Now explain in about 350 words how speculative decoding works in language models, for a general audience."),
+                ("code2", "Now write a TypeScript event emitter with typed events, once, off and wildcard listeners, plus tests. Output only the code.")):
     msgs.append({"role": "user", "content": q})
     a, t, n, w = turn(700)
-    print("  %-8s %.1f tok/s | %d tokens, %.1fs no total | releu %d, reaproveitou %d" % (kind, t.get("predicted_per_second", 0), n, w,
+    print("  %-8s %.1f tok/s | %d tokens, %.1fs in total | reread %d, reused %d" % (kind, t.get("predicted_per_second", 0), n, w,
           t.get("prompt_n", 0), t.get("cache_n", 0)), flush=True)
 print("  VRAM", subprocess.check_output(["nvidia-smi", "--query-gpu=memory.used,memory.free", "--format=csv,noheader"]).decode().strip())

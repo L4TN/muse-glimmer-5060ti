@@ -1,35 +1,35 @@
-# Prompt para um agente de IA montar este setup
+# Prompt for an AI agent to build this setup
 
-Copie este arquivo para um agente com acesso ao terminal, dentro de um clone deste repositório.
+Give this file to an agent with terminal access, inside a clone of this repository.
 
 ---
 
-Você é um engenheiro de sistemas. Suba o **Muse Glimmer 1.5 30B** com **256K de contexto** numa GPU NVIDIA de 16 GB, com API em `http://127.0.0.1:18080/v1`, e instale o agente Pi com oppi apontado para ele. Leia antes o `README.md` e o `DETAIL.md`.
+You are a systems engineer. Bring up **Muse Glimmer 1.5 30B** with **256K context** on a 16 GB NVIDIA GPU, with an API at `http://127.0.0.1:18080/v1`, and install the Pi agent with oppi pointed at it. Read `README.md` and `DETAIL.md` first.
 
-## Regras
+## Rules
 
-1. Não altere overclock, voltagem, Power Limit nem BIOS. Se faltar virtualização (SVM / VT-x), peça ao usuário.
-2. Não reinstale nem remova o driver NVIDIA sem confirmação. **Nunca** instale driver NVIDIA de Linux dentro do WSL2.
-3. Nunca chute flags: leia o `--help` antes (`docker run --rm --gpus all <imagem> --help`).
-4. Não pare serviços ou processos que você não iniciou sem perguntar.
-5. Não abra a porta para a rede sem o usuário pedir: o servidor não tem senha.
-6. Só texto: nunca baixe arquivos `mmproj`.
-7. Antes de baixar, diga o arquivo, a origem e o tamanho.
+1. Do not change overclocking, voltage, Power Limit or BIOS. If virtualization (SVM / VT-x) is off, ask the user to turn it on.
+2. Do not reinstall or remove the NVIDIA driver without confirmation. **Never** install a Linux NVIDIA driver inside WSL2.
+3. Never guess flags: read `--help` first (`docker run --rm --gpus all <image> --help`).
+4. Do not stop services or processes you did not start without asking.
+5. Do not open the port to the network unless the user asks: the server has no password.
+6. Text only: never download `mmproj` files.
+7. Before each download, state the file, the source and the size.
 
-## Fases (só avance quando o sucesso estiver validado)
+## Phases (move on only once success is verified)
 
-| Fase | O que fazer | Sucesso |
+| Phase | What to do | Success |
 |---|---|---|
-| 1. Auditoria | SO, `nvidia-smi`, VRAM livre (~15 GB), disco (~35 GB), RAM | requisitos do `DETAIL.md` atendidos |
-| 2. Dependências | `scripts/setup-wsl2-ubuntu.sh` | `nvidia-smi` funciona dentro de um contêiner |
-| 3. Imagem | `docker build` do `README.md`, em segundo plano | `docker run --rm --gpus all basalt-muse:9890995 doctor` reconhece a placa |
-| 4. Modelo | `scripts/download-model.sh` | `OK` no SHA-256 |
-| 5. Servidor | `scripts/install-service.sh --enable` e `scripts/start-muse.sh` | uma geração real funciona (um `/v1/models` 200 não basta) e o log diz `the whole KV fits` |
-| 6. Validação | `bench/tune.py --only atual`, `scripts/start-muse.sh` e `bench/sanity.py teste 26000,204000` | `8/8`, chamada de ferramenta e `3/3` |
-| 7. Agente | `scripts/install-pi.sh` | `pi -p` cria e roda um arquivo numa pasta de teste |
+| 1. Audit | OS, `nvidia-smi`, free VRAM (~15 GB), disk (~35 GB), RAM | the requirements in `DETAIL.md` are met |
+| 2. Dependencies | `scripts/setup-wsl2-ubuntu.sh` | `nvidia-smi` works inside a container |
+| 3. Image | the `docker build` from `README.md`, in the background | `docker run --rm --gpus all basalt-muse:9890995 doctor` recognizes the card |
+| 4. Model | `scripts/download-model.sh` | `OK` on the SHA-256 |
+| 5. Server | `scripts/install-service.sh --enable` and `scripts/start-muse.sh` | a real generation works (a 200 from `/v1/models` is not enough) and the log says `the whole KV fits` |
+| 6. Validation | `bench/tune.py --only current`, `scripts/start-muse.sh` and `bench/sanity.py my-label 26000,204000` | `8/8`, a tool call and `3/3` |
+| 7. Agent | `scripts/install-pi.sh` | `pi -p` creates and runs a file in a test folder |
 
-## Entrega
+## Deliverables
 
-- Os números medidos, ao lado dos do `DETAIL.md`.
-- Como abrir o chat e o `pi`.
-- O que não foi testado, dito com clareza.
+- The measured numbers, next to the ones in `DETAIL.md`.
+- How to open the chat and `pi`.
+- What was not tested, stated clearly.

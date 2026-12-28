@@ -1,21 +1,21 @@
-# Detalhes técnicos
+# Technical details
 
-A configuração exata, o que foi medido e como reproduzir. O resumo está no [`README.md`](README.md).
+The exact configuration, what was measured and how to reproduce it. The summary is in [`README.md`](README.md).
 
-## A configuração
+## The configuration
 
-| Item | Valor |
+| Item | Value |
 |---|---|
-| Modelo | Muse Glimmer 1.5 30B, da Meta |
-| Quant | `Muse-Glimmer-1.5-30B-STQ-3.00bpw-Attn3.50.basalt`, 14.878.690.804 bytes |
-| Origem | [florian862-art/Muse-Glimmer-1.5-30B-STQ-Basalt](https://huggingface.co/florian862-art/Muse-Glimmer-1.5-30B-STQ-Basalt), revisão `096ff30` |
+| Model | Muse Glimmer 1.5 30B, by Meta |
+| Quant | `Muse-Glimmer-1.5-30B-STQ-3.00bpw-Attn3.50.basalt`, 14,878,690,804 bytes |
+| Source | [florian862-art/Muse-Glimmer-1.5-30B-STQ-Basalt](https://huggingface.co/florian862-art/Muse-Glimmer-1.5-30B-STQ-Basalt), revision `096ff30` |
 | SHA-256 | `5331df43e820378e271b54d5f964c0a4f6859ce45cc21c9a21c9a3fdf40182ed` |
-| Draft | DFlash-2, dentro do mesmo arquivo |
-| Motor | [Basalt](https://github.com/jesdga95/basalt), commit `9890995ec3fdc54110e6f449874c8df4a703b88b`, compilado com CUDA 13.3.1 só para o Muse |
-| Placa | RTX 5060 Ti 16 GB, memória com +2000, driver 621.24, PCIe 3.0 x8 |
-| Resto do PC | Ryzen 5 5500, 16 GB DDR4-2400, Windows 11 + WSL2 (`memory=13GB`) |
+| Draft | DFlash-2, inside the same file |
+| Engine | [Basalt](https://github.com/jesdga95/basalt), commit `9890995ec3fdc54110e6f449874c8df4a703b88b`, compiled with CUDA 13.3.1 for Muse only |
+| Card | RTX 5060 Ti 16 GB, memory at +2000, driver 621.24, PCIe 3.0 x8 |
+| Rest of the PC | Ryzen 5 5500, 16 GB DDR4-2400, Windows 11 + WSL2 (`memory=13GB`) |
 
-O `basalt_config.json` que [`scripts/basalt-run.sh`](scripts/basalt-run.sh) gera:
+The `basalt_config.json` that [`scripts/basalt-run.sh`](scripts/basalt-run.sh) generates:
 
 ```json
 {
@@ -40,100 +40,100 @@ O `basalt_config.json` que [`scripts/basalt-run.sh`](scripts/basalt-run.sh) gera
 }
 ```
 
-**Os três pontos que fazem os 256K caberem em 16 GB:**
+**The three things that make 256K fit in 16 GB:**
 
-1. **O commit do Basalt.** É mais novo que a versão 0.11.0 e deixa a tabela de tokens (0,70 GiB) na RAM.
-2. **`kv-resident: auto`.** O contexto fica na placa, e só vai para a RAM o que não couber.
-3. **`vram-reserve-mib: 0`.** Com 300, 4 das 13 camadas globais do contexto foram para a RAM; com 100, foram 3; com 0, nenhuma. O log confirma: `the whole KV fits, all 13 global layers in VRAM`.
+1. **The Basalt commit.** It is newer than version 0.11.0 and keeps the token table (0.70 GiB) in RAM.
+2. **`kv-resident: auto`.** The context stays on the card, and only what does not fit goes to RAM.
+3. **`vram-reserve-mib: 0`.** With 300, 4 of the 13 global context layers went to RAM; with 100, 3 did; with 0, none. The log confirms it: `the whole KV fits, all 13 global layers in VRAM`.
 
-Na placa ficam 11,50 GiB de modelo e draft, e até 1,96 GiB de contexto e memória de trabalho. O contexto cresce conforme é usado.
+The card holds 11.50 GiB of model and draft, and up to 1.96 GiB of context and working memory. The context grows as it is used.
 
-## Os números
+## The numbers
 
-`temperature 1.0 / top_p 0.95 / top_k 64`, janela de 256K, velocidade informada pelo servidor.
+`temperature 1.0 / top_p 0.95 / top_k 64`, 256K window, speed as reported by the server.
 
-**Prompt curto** (`bench/tune.py`, mediana de 3):
+**Short prompt** (the prompts of `bench/tune.py`, median of 3 answers (6 for prose)):
 
-| Código | Raciocínio | Prosa | Reescrever um arquivo | VRAM |
+| Code | Reasoning | Prose | Rewriting a file | VRAM |
 |---|---|---|---|---|
-| 212,3 tok/s | 179,0 | 71,3 | 350,7 | 13.922 MiB |
+| 205.7 tok/s | 177.9 | 92.4 | 324.2 | 14,233 MiB |
 
-Rodadas iguais variam. Entre todas as que fizemos, código foi de 190 a 214, prosa de 64 a 95 e reescrita de 351 a 406. Pelo relógio do Windows, com o pedido inteiro incluído, o código saiu a 179–205 tok/s.
+Equal runs vary. Across all of ours, code ranged from 190 to 231, prose from 90 to 108 and rewriting from 323 to 406. By the Windows clock, with the whole request included, code came out at 179–205 tok/s.
 
-**Contexto cheio:**
+**Full context:**
 
-| Tokens lidos | Leitura | Código | Prosa | Teste |
+| Tokens read | Reading | Code | Prose | Test |
 |---|---|---|---|---|
-| 124.203 | 1.361 tok/s (91 s) | 111,2 e 123,7 | 48,9 | `bench/followup.py` |
-| 137.026 | 1.311 tok/s | 115,8 | 42,8 | `bench/filled.py` |
-| 235.209 | 1.032 tok/s (228 s) | 87,0 e 95,7 | 34,7 | `bench/followup.py` |
+| 123,699 | 1,354 tok/s (91 s) | 119.2 and 106.4 | 55.0 | `bench/followup.py` |
+| 137,026 | 1,302 tok/s (105 s) | 119.8 | 55.5 | `bench/filled.py` |
+| 235,209 | 1,033 tok/s (228 s) | 104.0 and 116.5 | 45.8 | `bench/followup.py` |
 
-O `followup.py` continua a mesma conversa, e o `filled.py` faz cada pergunta em uma conversa nova sobre o mesmo texto. As informações escondidas no texto foram achadas em todos os tamanhos. O pico de VRAM foi 15.509 MiB.
+`followup.py` continues the same conversation, and `filled.py` asks each question in a new conversation about the same text. The facts hidden in the text were found at every size. Another run on the same day gave 87.0 and 95.7 tok/s for code at 235,209 tokens. Peak VRAM was 15,835 MiB.
 
-**Qualidade:** 20 de 20 em perguntas de resposta exata (`bench/exact.py`, 150 s). No `bench/sanity.py`: 8/8, chamada de ferramenta certa e 3/3 códigos com 27 mil e com 219 mil tokens. Isso mostra que o modelo não está quebrado; não é um benchmark de inteligência. O autor do quant mede o mesmo próximo token que o original em 92,4% das vezes (KLD 0,0638).
+**Quality:** 20 out of 20 on questions with exact answers (`bench/exact.py`, 147 s). In `bench/sanity.py`: 8/8, a correct tool call and 3/3 codes with 27 thousand and with 219 thousand tokens. This shows the model is not broken; it is not an intelligence benchmark. The author of the quant measures the same next token as the original 92.4% of the time (KLD 0.0638).
 
-**Limites:**
+**Limits:**
 
-- O motor é um commit de desenvolvimento, menos testado que uma versão publicada.
-- Sobram cerca de 540 MiB de VRAM com o contexto quase cheio. Um jogo ou navegador pesado aberto junto pode deixar tudo lento ou derrubar o servidor. Nesse caso, use `MUSE_VRAM_RESERVE=300`.
-- Só funciona em RTX 50, e foi medido em uma placa.
+- The engine is a development commit, less tested than a published release.
+- As little as 218 MiB of VRAM was left with the context almost full, Windows included. A game or a heavy browser open at the same time can slow everything down or crash the server. In that case, use `MUSE_VRAM_RESERVE=300`.
+- It only works on RTX 50 cards, and it was measured on one card.
 
-## Conferir na sua máquina
+## Check it on your machine
 
 ```bash
-python3 bench/tune.py --only atual             # a tabela de prompt curto, ~1 min
-python3 bench/followup.py teste 236000         # lê um texto enorme e continua a conversa, ~5 min
-python3 bench/filled.py teste --tokens 128000  # contexto cheio, uma conversa por pergunta
-python3 bench/exact.py teste                   # 20 perguntas de resposta exata, ~3 min
-python3 bench/sanity.py teste 26000,204000     # 8 perguntas, 1 ferramenta e 3 códigos escondidos
+python3 bench/tune.py --only current              # the short prompt table, ~1 min
+python3 bench/followup.py my-label 236000         # reads a huge text and continues the conversation, ~5 min
+python3 bench/filled.py my-label --tokens 128000  # full context, one conversation per question
+python3 bench/exact.py my-label                   # 20 questions with exact answers, ~3 min
+python3 bench/sanity.py my-label 26000,204000     # 8 questions, 1 tool call and 3 hidden codes
 ```
 
-O `tune.py` para o servidor e o liga com cada configuração; depois dele, rode `./scripts/start-muse.sh`. Os outros usam o que já está no ar. Mediu em outra placa? Abra uma issue com a saída e o modelo da GPU.
+`tune.py` stops the server and starts it with each configuration; afterwards, run `./scripts/start-muse.sh`. The others use the server that is already running. Measured on another card? Open an issue with the output and the GPU model.
 
-## Comparação com os modelos Claude
+## Comparison with the Claude models
 
-Consultado em 2026-12-28:
+Checked on 2026-12-28:
 
-| Modelo | Progress Index v1 | DeepSWE v1.1 | Intelligence Index v5.1 |
+| Model | Progress Index v1 | DeepSWE v1.1 | Intelligence Index v5.1 |
 |---|:---:|:---:|:---:|
 | Claude Opus 5.6 (max) | 367 | – | 65 |
-| Claude Opus 5 (max) | 335 | 73,6% ± 3,9 | – |
+| Claude Opus 5 (max) | 335 | 73.6% ± 3.9 | – |
 | Claude Haiku 5.5 (max) | 327 | – | 34 |
 | Claude Opus 5 (medium) | 324 | – | – |
-| **Muse Glimmer 1.5 30B (xhigh)** | **323** | **74,1%** | **31** |
-| Claude Opus 4.8 (max) | 317 | 59,0% ± 1,8 | – |
-| Qwen4 35B A3B (xhigh) | 305 | 63,0% | 24 |
+| **Muse Glimmer 1.5 30B (xhigh)** | **323** | **74.1%** | **31** |
+| Claude Opus 4.8 (max) | 317 | 59.0% ± 1.8 | – |
+| Qwen4 35B A3B (xhigh) | 305 | 63.0% | 24 |
 
-Um traço quer dizer que não achamos a nota.
+A dash means we did not find the score.
 
-- **Progress Index** ([Opus 5](https://artificialanalysis.ai/models/claude-opus-5), [Opus 4.8](https://artificialanalysis.ai/models/claude-opus-4-8)): estimativa da Artificial Analysis que põe modelos novos e antigos na mesma régua, a partir das avaliações dela.
-- **DeepSWE:** os Claude vêm do [ranking oficial](https://deepswe.datacurve.ai/), com o mini-swe-agent. O Muse e o Qwen4 vêm da [Meta](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B), com o `mini_swe_agent_v2`.
+- **Progress Index** ([Opus 5](https://artificialanalysis.ai/models/claude-opus-5), [Opus 4.8](https://artificialanalysis.ai/models/claude-opus-4-8)): an Artificial Analysis estimate that puts new and old models on the same scale, based on its own evaluations.
+- **DeepSWE:** the Claude scores come from the [official leaderboard](https://deepswe.datacurve.ai/), with mini-swe-agent. Muse and Qwen4 come from [Meta](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B), with `mini_swe_agent_v2`.
 - **Intelligence Index:** [Artificial Analysis](https://artificialanalysis.ai/leaderboards/models).
 
-O que essa comparação **não** diz:
+What this comparison does **not** say:
 
-- **As notas são do modelo original, sem compressão.** A versão de 3 bits que roda aqui deve ficar um pouco abaixo. Não medimos quanto, e a vantagem de 6 pontos sobre o Opus 4.8 pode sumir.
-- **O empate com o Opus 5 em programação não foi confirmado por terceiros.** O Muse não está no ranking oficial do DeepSWE, atualizado em 2026-09-22.
-- **Conhecimento geral é o ponto fraco.** No AA-Omniscience, o Muse acerta 21% e se recusa a responder 51% das perguntas.
-- **Os modelos de nuvem atuais seguem à frente**, com folga.
+- **The scores belong to the original, uncompressed model.** The 3-bit version that runs here should land a little lower. We did not measure by how much, and the 6-point lead over Opus 4.8 may disappear.
+- **The tie with Opus 5 on coding has not been confirmed by third parties.** Muse is not on the official DeepSWE leaderboard, last updated on 2026-09-22.
+- **General knowledge is the weak spot.** On AA-Omniscience, Muse gets 21% right and declines to answer 51% of the questions.
+- **Today's cloud models are still ahead**, by a wide margin.
 
-## Instalação
+## Installation
 
-| Precisa | Observação |
+| You need | Notes |
 |---|---|
-| RTX 50 com 16 GB | testado só na RTX 5060 Ti; deixe ~15 GB de VRAM livres |
-| Driver 580+ (Linux) ou 620+ (Windows) | medido com o 621.24 no Windows; no WSL2 vale o driver do Windows; **nunca** instale driver Linux dentro do WSL2 |
-| 16 GB de RAM | testado com `memory=13GB` no WSL2 |
-| ~35 GB livres em disco | 14,9 GB de modelo + imagem + compilação |
-| Virtualização ligada na BIOS (AMD **SVM** / Intel **VT-x**) | só no Windows |
+| An RTX 50 card with 16 GB | tested only on the RTX 5060 Ti; keep ~15 GB of VRAM free |
+| Driver 580+ (Linux) or 620+ (Windows) | measured with 621.24 on Windows; WSL2 uses the Windows driver; **never** install a Linux driver inside WSL2 |
+| 16 GB of RAM | tested with `memory=13GB` in WSL2 |
+| ~35 GB of free disk space | 14.9 GB model + image + build |
+| Virtualization enabled in the BIOS (AMD **SVM** / Intel **VT-x**) | Windows only |
 
-**Windows 11, uma vez**, no PowerShell:
+**Windows 11, once**, in PowerShell:
 
 ```powershell
 wsl --install -d Ubuntu-24.04
 ```
 
-Crie `%UserProfile%\.wslconfig` com o conteúdo abaixo, rode `wsl --shutdown` e siga os passos do [`README.md`](README.md#rode-você-também) **dentro do Ubuntu**:
+Create `%UserProfile%\.wslconfig` with the content below, run `wsl --shutdown` and follow the steps in [`README.md`](README.md#run-it-yourself) **inside Ubuntu**:
 
 ```ini
 [wsl2]
@@ -142,88 +142,111 @@ swap=4GB
 processors=6
 ```
 
-São os valores da máquina de referência, com 16 GB de RAM e 12 threads. Ajuste aos seus.
+These are the values of the reference machine, with 16 GB of RAM and 12 threads. Adjust them to yours.
 
-A compilação do motor levou 13 min, com 2 processos. Com mais RAM, use `--build-arg BUILD_JOBS=6`; conte uns 2 GB por processo.
+Compiling the engine took 13 min with 2 jobs. With more RAM, use `--build-arg BUILD_JOBS=6`; count on about 2 GB per job.
 
-**Subir junto com o Windows:** no PowerShell, na pasta `scripts\windows` do clone (`\\wsl.localhost\Ubuntu-24.04\home\<usuario>\llm-muse\muse-glimmer-5060ti\scripts\windows`):
+**Start with Windows:** in PowerShell, in the clone's `scripts\windows` folder (`\\wsl.localhost\Ubuntu-24.04\home\<user>\llm-muse\muse-glimmer-5060ti\scripts\windows`):
 
 ```powershell
-.\install-logon-task.ps1   # liga o WSL2 no logon e o mantém vivo
-.\start-muse.ps1           # sobe agora
-.\stop-muse.ps1            # para (-ReleaseWsl libera a RAM do WSL2)
+.\install-logon-task.ps1   # starts WSL2 at logon and keeps it alive
+.\start-muse.ps1           # start now
+.\stop-muse.ps1            # stop (-ReleaseWsl frees WSL2's RAM)
 ```
 
-## Agente de código (Pi + oppi)
+## Coding agent (Pi + oppi)
 
-[Pi](https://github.com/earendil-works/pi) é um agente de código no terminal. [oppi](https://github.com/huggingface/oppi) é uma extensão da Hugging Face que troca as quatro ferramentas (`bash`, `read`, `edit`, `write`) e o prompt de sistema do Pi.
+[Pi](https://github.com/earendil-works/pi) is a coding agent for the terminal. [oppi](https://github.com/huggingface/oppi) is a Hugging Face extension that replaces Pi's four tools (`bash`, `read`, `edit`, `write`) and its system prompt.
 
-[`scripts/install-pi.sh`](scripts/install-pi.sh) faz tudo dentro da sua pasta de usuário:
+[`scripts/install-pi.sh`](scripts/install-pi.sh) does everything inside your home folder:
 
-| Passo | Versão fixa | Onde |
+| Step | Pinned version | Where |
 |---|---|---|
-| Node | 24.24.0, com SHA-256 conferido | `~/.local/node` |
-| Pi | 1.11.0 (npm) | `~/.local/node`, atalho em `~/.local/bin/pi` |
+| Node | 24.24.0, SHA-256 verified | `~/.local/node` |
+| Pi | 1.11.0 (npm) | `~/.local/node`, linked from `~/.local/bin/pi` |
 | oppi | commit `fc95d6d` | `~/tools/oppi` |
-| Provedor `muse` e padrões | | `~/.pi/agent/models.json` e `settings.json`; os antigos viram `*.bak` |
+| `muse` provider and defaults | | `~/.pi/agent/models.json` and `settings.json`; the old ones become `*.bak` |
 
-As dependências do Pi vêm do npm sem versão travada. Na primeira vez que abre, o Pi também baixa `fd` e `ripgrep`.
+Pi's dependencies come from npm without pinned versions. The first time it opens, Pi also downloads `fd` and `ripgrep`.
 
-**No dia a dia:**
+**Day to day:**
 
-| Quero | Comando |
+| I want to | Command |
 |---|---|
-| Abrir no projeto atual | `pi` |
-| Uma tarefa e sair | `pi -p "corrija o teste que falha"` |
-| Responder mais rápido | `pi --thinking high` (`low`, `medium`, `high`, `xhigh`; o padrão é `xhigh`) |
-| Comparar sem o oppi | `pi --no-extensions` |
-| Remover o oppi | `pi remove ~/tools/oppi` |
+| Open it in the current project | `pi` |
+| Do one task and exit | `pi -p "fix the failing test"` |
+| Get faster answers | `pi --thinking high` (`low`, `medium`, `high`, `xhigh`; the default is `xhigh`) |
+| Compare without oppi | `pi --no-extensions` |
+| Remove oppi | `pi remove ~/tools/oppi` |
 
-- **Sem confirmação:** o Pi executa comandos e altera arquivos direto, com o seu usuário. No WSL2 isso alcança os discos do Windows.
-- **Autônomo:** o prompt do oppi manda trabalhar até terminar, sem fazer perguntas. Escreva a tarefa completa de uma vez.
-- **Testado aqui:** corrigir um bug num arquivo Python (10 s, `high`) e criar e rodar um arquivo numa instalação limpa. Os autores do oppi o montaram sobre o Pi 1.2.0.
+- **No confirmation:** Pi runs commands and changes files directly, as your user. In WSL2 that includes the Windows drives.
+- **Autonomous:** oppi's prompt tells it to work until done, without asking questions. Write the complete task at once.
+- **Tested here:** fixing a bug in a Python file (10 s, `high`) and creating and running a file on a clean install. oppi's authors built it on Pi 1.2.0.
 
-**Outro agente ou app:** use Base URL `http://127.0.0.1:18080/v1`, modelo `Muse-Glimmer-1.5-30B`, qualquer API key e `reasoning_effort` de `low` a `xhigh`.
+**Another agent or app** that speaks the OpenAI API: use Base URL `http://127.0.0.1:18080/v1`, model `Muse-Glimmer-1.5-30B`, any API key and a `reasoning_effort` from `low` to `xhigh`.
 
-## Configuração
+## Claude Code
 
-`scripts/muse-run.sh` lê `~/llm-muse/muse.env`, que é opcional e não vai para o Git:
+Basalt serves the Anthropic API (`/v1/messages`) next to the OpenAI one, so [Claude Code](https://code.claude.com/docs) needs no translation proxy. The PowerShell version is in [`README.md`](README.md#claude-code-with-muse). On Linux, macOS or inside WSL2:
 
-| Variável | Padrão | Para quê |
+```bash
+export ANTHROPIC_BASE_URL=http://127.0.0.1:18080      # without /v1
+export ANTHROPIC_AUTH_TOKEN=local                     # any value: the server has no password
+export ANTHROPIC_MODEL=Muse-Glimmer-1.5-30B
+export ANTHROPIC_DEFAULT_HAIKU_MODEL=Muse-Glimmer-1.5-30B
+export ANTHROPIC_DEFAULT_SONNET_MODEL=Muse-Glimmer-1.5-30B
+export ANTHROPIC_DEFAULT_OPUS_MODEL=Muse-Glimmer-1.5-30B
+export CLAUDE_CODE_MAX_CONTEXT_TOKENS=262144          # same as MUSE_CTX
+claude
+```
+
+- **The model variables:** Claude Code also calls Haiku, Sonnet and Opus by itself; these send everything to Muse.
+- **`CLAUDE_CODE_MAX_CONTEXT_TOKENS`:** without it, Claude Code assumed a 1M context for Muse and would compact the conversation too late.
+- **Tested here:** Claude Code 2.1.358 on Windows ran a Python file, found the bug, fixed it and ran it again, in 34 s. That is one small task, not a benchmark.
+- **One request at a time:** parallel subagents wait in line.
+- **Not supported by Anthropic:** it [does not support](https://code.claude.com/docs/en/llm-gateway) Claude Code with non-Claude models, so some features may fail. Vision is off in this setup.
+
+**From another PC:** the server has no password, so do not expose port 18080 to the internet. Put a reverse proxy with a password and HTTPS in front of it, let `POST /v1/messages` and `POST /v1/messages/count_tokens` through, ignoring the query string (Claude Code sends `?beta=true`), and allow several minutes for the first byte. Then set `ANTHROPIC_BASE_URL` to its address and `ANTHROPIC_AUTH_TOKEN` to the password, which is sent as `Authorization: Bearer`.
+
+## Settings
+
+`scripts/muse-run.sh` reads `~/llm-muse/muse.env`, which is optional and stays out of Git:
+
+| Variable | Default | What it does |
 |---|---|---|
-| `MUSE_CTX` | `262144` | reduza se faltar VRAM |
-| `MUSE_VRAM_RESERVE` | `0` | MiB de VRAM livres; `300` se outros programas usam a placa |
-| `MUSE_KV_RESIDENT` | `auto` | onde fica o contexto |
-| `MUSE_BASALT_KV` | `int8` | formato do contexto |
-| `MUSE_PACK` | `stq30` | `stq25` é menor e perde qualidade; não medido aqui |
-| `MUSE_HOST` | `127.0.0.1` | `0.0.0.0` abre para a rede, **sem senha** |
+| `MUSE_CTX` | `262144` | lower it if you run out of VRAM |
+| `MUSE_VRAM_RESERVE` | `0` | MiB of VRAM kept free; `300` if other programs use the card |
+| `MUSE_KV_RESIDENT` | `auto` | where the context lives |
+| `MUSE_BASALT_KV` | `int8` | context format |
+| `MUSE_PACK` | `stq30` | `stq25` is smaller and loses quality; not measured here |
+| `MUSE_HOST` | `127.0.0.1` | `0.0.0.0` opens it to the network, **without a password** |
 | `MUSE_PORT` | `18080` | |
-| `MUSE_TEMP`, `MUSE_TOP_P`, `MUSE_TOP_K` | `1.0`, `0.95`, `64` | usados quando o cliente não manda |
-| `MUSE_MEM_LIMIT` | `11g` | teto de RAM do contêiner |
+| `MUSE_TEMP`, `MUSE_TOP_P`, `MUSE_TOP_K` | `1.0`, `0.95`, `64` | used when the client sends none |
+| `MUSE_MEM_LIMIT` | `11g` | RAM cap for the container |
 
-## Problemas comuns
+## Common problems
 
-| Sintoma | Causa e solução |
+| Symptom | Cause and fix |
 |---|---|
-| `HCS_E_HYPERV_NOT_INSTALLED` | virtualização desligada na BIOS: ligue SVM (AMD) ou VT-x (Intel) |
-| Não sobe, ou pouca VRAM livre | outro servidor de LLM ou jogo na GPU: feche, ou instale com `install-service.sh --conflicts outro.service` |
-| Fica lento ou cai no meio | VRAM cheia: feche o navegador pesado, use `MUSE_VRAM_RESERVE=300` ou `MUSE_CTX=131072` |
-| `missing ...basalt: run scripts/download-model.sh` | atualizou de uma versão anterior: compile a imagem e baixe o modelo novo |
-| Demora a carregar | modelo em `/mnt/c` ou `/mnt/d`: mantenha dentro do Ubuntu |
-| Para sozinho depois de um tempo | o WSL2 desligou: use `install-logon-task.ps1` ou `start-muse.ps1` |
-| `docker pull` travado após trocar de rede | `sudo systemctl restart docker` |
-| Outro aparelho não abre o chat | `MUSE_HOST=0.0.0.0`, `networkingMode=mirrored` no `.wslconfig` e regra de firewall para a sua rede. Não confirmado a partir de outro aparelho |
-| Pi não encontrado após instalar | abra um shell novo, para `~/.local/bin` entrar no `PATH` |
+| `HCS_E_HYPERV_NOT_INSTALLED` | virtualization is off in the BIOS: turn on SVM (AMD) or VT-x (Intel) |
+| It does not start, or little VRAM is free | another LLM server or a game is on the GPU: close it, or install with `install-service.sh --conflicts other.service` |
+| It gets slow or crashes midway | VRAM is full: close the heavy browser, use `MUSE_VRAM_RESERVE=300` or `MUSE_CTX=131072` |
+| `missing ...basalt: run scripts/download-model.sh` | you updated from an earlier version: build the image and download the new model |
+| Slow to load | the model is on `/mnt/c` or `/mnt/d`: keep it inside Ubuntu |
+| It stops on its own after a while | WSL2 shut down: use `install-logon-task.ps1` or `start-muse.ps1` |
+| `docker pull` hangs after changing networks | `sudo systemctl restart docker` |
+| Another device cannot open the chat | `MUSE_HOST=0.0.0.0`, `networkingMode=mirrored` in `.wslconfig` and a firewall rule for your network. Not confirmed from another device |
+| Pi not found after installing | open a new shell, so `~/.local/bin` is on the `PATH` |
 
-Log do servidor: `~/llm-muse/bel-server.log`.
+Server log: `~/llm-muse/bel-server.log`.
 
-## Créditos e licenças
+## Credits and licenses
 
-- [Basalt](https://github.com/jesdga95/basalt) (MIT): o motor.
-- [florian862-art](https://huggingface.co/florian862-art/Muse-Glimmer-1.5-30B-STQ-Basalt): o quant STQ 3.0 bpw.
-- [Pi](https://github.com/earendil-works/pi) e [oppi](https://github.com/huggingface/oppi) (Apache-2.0): o agente.
-- Meta: o modelo Muse Glimmer 1.5, sujeito também à `USAGE_POLICY.md` dela.
+- [Basalt](https://github.com/jesdga95/basalt) (MIT): the engine.
+- [florian862-art](https://huggingface.co/florian862-art/Muse-Glimmer-1.5-30B-STQ-Basalt): the STQ 3.0 bpw quant.
+- [Pi](https://github.com/earendil-works/pi) and [oppi](https://github.com/huggingface/oppi) (Apache-2.0): the agent.
+- Meta: the Muse Glimmer 1.5 model, also subject to its `USAGE_POLICY.md`.
 
-A configuração anterior, com o Betelgeuse e o nosso patch do [PR #72](https://github.com/Betelgeuse-AI/Betelgeuse/pull/72), está documentada no [commit `0be599f`](https://github.com/L4TN/muse-glimmer-5060ti/tree/0be599f) e ainda roda com `MUSE_ENGINE=betelgeuse`.
+The previous setup, with Betelgeuse and our patch from [PR #72](https://github.com/Betelgeuse-AI/Betelgeuse/pull/72), is documented at [commit `0be599f`](https://github.com/L4TN/muse-glimmer-5060ti/tree/0be599f) and still runs with `MUSE_ENGINE=betelgeuse`.
 
-Scripts e documentação deste repositório: MIT. Não há pesos nem código dos motores aqui.
+Scripts and documentation in this repository: MIT. It contains no model weights and no engine code.

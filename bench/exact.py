@@ -40,7 +40,7 @@ q("What does this Python print?\na = [5, 3, 8, 1, 9, 2]\nfor i in range(3):\n   
 q("How many pairs (a, b) with 1 <= a < b <= 30 are coprime?", sum(gcd(a, b) == 1 for a in range(1, 31) for b in range(a + 1, 31)))
 q("What is the 100th prime number?", [n for n in range(600) if is_p(n)][99])
 q("A tank fills by pipe A in 6 h, by pipe B in 9 h, and drains by C in 12 h. All open, empty tank. After how many minutes is it full? Round to the nearest integer.", round(60 / (1 / 6 + 1 / 9 - 1 / 12)))
-q("Um capital de 10000 reais rende 1,5% ao mes com juros compostos. Qual o montante apos 24 meses, arredondado para o real mais proximo?", round(10000 * 1.015 ** 24))
+q("A principal of 10000 dollars earns 1.5% per month, compounded monthly. What is the amount after 24 months, rounded to the nearest dollar?", round(10000 * 1.015 ** 24))
 q("In how many ways can you make change for 100 cents with coins of 5, 10, 25 and 50 cents?", sum(5 * a + 10 * b + 25 * c + 50 * d == 100 for a in range(21) for b in range(11) for c in range(5) for d in range(3)))
 q("SQL: table t(a INT) has rows 1,2,2,3,NULL,NULL,5. What does SELECT COUNT(*) * 100 + COUNT(DISTINCT a) * 10 + SUM(a > 1) FROM t return in SQLite?", 7 * 100 + 4 * 10 + 4)
 q("How many bit strings of length 10 contain no two consecutive 1s?", sum('11' not in format(i, '010b') for i in range(1024)))
@@ -55,6 +55,6 @@ for i, (text, ans) in enumerate(Q, 1):
     m = re.findall(r"ANSWER:\W*(-?[\d,. ]*\d)", d["choices"][0]["message"].get("content") or "")
     got = re.sub(r"[,. ]", "", m[-1]) if m else None
     ok += got == ans
-    if got != ans: print("  erro na %d: esperado %s, veio %s (%s, %d tokens)" % (i, ans, got, d["choices"][0]["finish_reason"], d["usage"]["completion_tokens"]), flush=True)
+    if got != ans: print("  wrong on %d: expected %s, got %s (%s, %d tokens)" % (i, ans, got, d["choices"][0]["finish_reason"], d["usage"]["completion_tokens"]), flush=True)
 w = time.perf_counter() - t0
-print("%s: %d/%d certas, %d tokens, %.0fs" % (label, ok, len(Q), tok, w))
+print("%s: %d/%d correct, %d tokens, %.0fs" % (label, ok, len(Q), tok, w))

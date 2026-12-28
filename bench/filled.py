@@ -19,8 +19,8 @@ a = ap.parse_args()
 
 ASK = {"code": "Ignore the notes above. Write a complete Python 3 module lru.py implementing a thread-safe LRU cache class with "
                "get/put/delete, type hints and docstrings, followed by a unittest test class. Output only the code in one block.",
-       "prose": "Ignore as notas acima. Explique em portugues, em cerca de 350 palavras, como funciona a decodificacao "
-                "especulativa em modelos de linguagem, para um publico leigo."}
+       "prose": "Ignore the notes above. Explain in about 350 words how speculative decoding works in language models, "
+                "for a general audience."}
 W = ("river stone market window silver garden bridge letter engine forest candle harbor paper mountain signal "
      "ledger tenant queue worker session audit policy metric vector").split()
 

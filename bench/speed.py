@@ -17,8 +17,8 @@ PROMPTS = {
     "reason": ("xhigh", 1200, "A train leaves city A at 08:10 at 72 km/h; another leaves city B, 340 km away, at "
                               "08:55 at 88 km/h towards A. At what time and at what distance from A do they meet? "
                               "Then generalise the formula."),
-    "prose": ("low", 700, "Explique em portugues, em cerca de 350 palavras, como funciona a decodificacao "
-                          "especulativa em modelos de linguagem, para um publico leigo."),
+    "prose": ("low", 700, "Explain in about 350 words how speculative decoding works in language models, "
+                          "for a general audience."),
 }
 ap = argparse.ArgumentParser()
 ap.add_argument("label")

@@ -15,4 +15,4 @@ if (-not $alive) {
 
 wsl.exe -d $Distro -- bash -lc "$Repo/scripts/start-muse.sh"
 if ($LASTEXITCODE -ne 0) { throw "start-muse.sh failed (exit $LASTEXITCODE). Log: wsl -d $Distro -- tail -50 ~/llm-muse/bel-server.log" }
-Write-Host 'Muse Glimmer pronto em http://127.0.0.1:18080/v1'
+Write-Host 'Muse Glimmer ready at http://127.0.0.1:18080/v1'

@@ -24,10 +24,10 @@ def chat(content, effort="low", max_tokens=1500, **extra):
 
 
 QA = [
-    ("Quanto e 347 * 268? Responda so o numero.", "92996"),
+    ("What is 347 * 268? Answer with the number only.", "92996"),
     ("What is the sum of all primes below 60? Answer with the number only.", "440"),
     ("How many times does the letter r appear in 'strawberry refrigerator'? Number only.", "7"),
-    ("Qual a capital da Australia? Uma palavra.", "canberra"),
+    ("What is the capital of Australia? One word.", "canberra"),
     ("Evaluate in Python: sum(i*i for i in range(1,21) if i%3==0). Number only.", "819"),
     ("If 5 machines make 5 parts in 5 minutes, how many minutes do 100 machines need for 100 parts? Number only.", "5"),
     ("Convert 0xBEEF to decimal. Number only.", "48879"),

@@ -7,7 +7,7 @@ by 5% (geometric mean) and loses no more than 5% on any of the texts.
 
   python3 bench/tune.py                    # measure everything, change nothing
   python3 bench/tune.py --apply            # also write the winner to the .env file (keeps a backup)
-  python3 bench/tune.py --only atual,prob  # a few candidates
+  python3 bench/tune.py --only current,reserve-300  # a few candidates
   python3 bench/tune.py --list
 
 It stops the systemd service first (sudo) and does not start it again. Results: bench/tune.jsonl and a table at the end.
