@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Runs Basalt for Muse Glimmer 1.5 30B in the foreground inside Docker. Called by scripts/muse-run.sh when
-# MUSE_ENGINE=basalt, which has already read muse.env.
+# Runs Basalt for Muse Glimmer 1.5 30B in the foreground inside Docker. Called by scripts/muse-run.sh, which has
+# already read muse.env.
 # Writes $MUSE_HOME/basalt/basalt_config.json from the MUSE_* settings on every start, checks it, then serves it.
 # The model is dense: Basalt refuses to start when the context does not fit in VRAM and says how much is missing.
 set -euo pipefail
@@ -8,11 +8,12 @@ MUSE_HOME="${MUSE_HOME:-$HOME/llm-muse}"
 MUSE_BASALT_MODELS="${MUSE_BASALT_MODELS:-$MUSE_HOME/models/basalt}"
 export MUSE_HOST="${MUSE_HOST:-127.0.0.1}" MUSE_PORT="${MUSE_PORT:-18080}"
 export MUSE_ALIAS="${MUSE_ALIAS:-Muse-Glimmer-1.5-30B}"
-export MUSE_CTX="${MUSE_CTX:-131072}"
+export MUSE_CTX="${MUSE_CTX:-262144}"
 export MUSE_BASALT_KV="${MUSE_BASALT_KV:-int8}"             # int8 | nvfp4 (half the size, lossy) | fp16
-export MUSE_VRAM_RESERVE="${MUSE_VRAM_RESERVE:-300}"        # MiB left free (Basalt's default is 1024 and costs context)
+export MUSE_VRAM_RESERVE="${MUSE_VRAM_RESERVE:-0}"          # MiB left free; 300 here pushed part of the KV to RAM and halved full-context speed
+export MUSE_KV_RESIDENT="${MUSE_KV_RESIDENT:-auto}"         # auto: KV in VRAM, and only what does not fit goes to RAM
 export MUSE_TEMP="${MUSE_TEMP:-1.0}" MUSE_TOP_P="${MUSE_TOP_P:-0.95}" MUSE_TOP_K="${MUSE_TOP_K:-64}"
-MUSE_BASALT_IMAGE="${MUSE_BASALT_IMAGE:-basalt:0.11.0}"     # docker/basalt/Dockerfile
+MUSE_BASALT_IMAGE="${MUSE_BASALT_IMAGE:-basalt-muse:9890995}"  # docker/basalt/Dockerfile
 MUSE_MEM_LIMIT="${MUSE_MEM_LIMIT:-11g}"
 case "${MUSE_PACK:-stq30}" in
   stq30) MUSE_FILE=Muse-Glimmer-1.5-30B-STQ-3.00bpw-Attn3.50.basalt ;;
@@ -20,7 +21,7 @@ case "${MUSE_PACK:-stq30}" in
   *) MUSE_FILE=$MUSE_PACK ;;
 esac
 export MUSE_FILE
-[ -f "$MUSE_BASALT_MODELS/$MUSE_FILE" ] || { echo "missing $MUSE_BASALT_MODELS/$MUSE_FILE: run scripts/download-model.sh stq30" >&2; exit 1; }
+[ -f "$MUSE_BASALT_MODELS/$MUSE_FILE" ] || { echo "missing $MUSE_BASALT_MODELS/$MUSE_FILE: run scripts/download-model.sh" >&2; exit 1; }
 
 data="$MUSE_HOME/basalt"; mkdir -p "$data"
 python3 - "$data/basalt_config.json" <<'PY'
@@ -31,7 +32,7 @@ config = {
     "models": [{
         "model": "/models/" + e["MUSE_FILE"], "alias": e["MUSE_ALIAS"], "gpu": 0,
         "kv": e["MUSE_BASALT_KV"], "max-context": int(e["MUSE_CTX"]), "max-running": 1, "spec": 16,
-        "vision": "off", "vram-reserve-mib": int(e["MUSE_VRAM_RESERVE"]), "checkpoint-pool-mib": 1024,
+        "vision": "off", "kv-resident": e["MUSE_KV_RESIDENT"], "vram-reserve-mib": int(e["MUSE_VRAM_RESERVE"]), "checkpoint-pool-mib": 1024,
         "temperature": float(e["MUSE_TEMP"]), "top-p": float(e["MUSE_TOP_P"]), "top-k": int(e["MUSE_TOP_K"]),
     }],
     # 503 while loading: start-muse.sh takes a 200 as ready

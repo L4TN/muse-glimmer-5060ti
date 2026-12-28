@@ -4,6 +4,7 @@
 #   ./scripts/install-service.sh --enable        # install + start on boot (WSL2: when the distro boots)
 #   ./scripts/install-service.sh --enable --conflicts other-llm.service
 #       --conflicts: another GPU service that must not run at the same time (systemd Conflicts=).
+#                    muse.service waits for it to stop, so both can use the same port.
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 MUSE_HOME="${MUSE_HOME:-$HOME/llm-muse}"
@@ -20,8 +21,8 @@ mkdir -p "$MUSE_HOME"
 
 sudo tee /etc/systemd/system/muse.service >/dev/null <<EOF
 [Unit]
-Description=Muse Glimmer 1.5 30B (Betelgeuse, OpenAI API on port 18080)
-After=docker.service network-online.target
+Description=Muse Glimmer 1.5 30B (OpenAI API on port 18080)
+After=docker.service network-online.target${CONFLICTS:+ $CONFLICTS}
 Requires=docker.service
 ${CONFLICTS:+Conflicts=$CONFLICTS}
 

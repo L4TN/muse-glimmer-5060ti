@@ -40,70 +40,38 @@
    "note": "configuração em uso"
   },
   {
-   "name": "sem-auto",
-   "env": {
-    "MUSE_DRAFT_AUTO": "0"
-   },
-   "note": "draft sempre com 15 tokens"
-  },
-  {
-   "name": "sem-copia",
-   "env": {
-    "MUSE_COPY": "0"
-   },
-   "note": "sem copiar trechos do contexto"
-  },
-  {
-   "name": "greedy",
-   "env": {
-    "MUSE_DRAFT_SAMPLING": "greedy"
-   },
-   "note": "chute só vale se for igual ao token sorteado"
-  },
-  {
-   "name": "grafo",
-   "env": {
-    "MUSE_GRAPH_MIN_FREE": "96"
-   },
-   "note": "mantém os grafos CUDA ligados com pouca VRAM livre"
-  },
-  {
-   "name": "basalt-128k",
+   "name": "folga-300",
    "env": {
     "MUSE_ENGINE": "basalt",
-    "MUSE_CTX": "131072"
+    "MUSE_VRAM_RESERVE": "300"
    },
    "needs": [
     "models/basalt/Muse-Glimmer-1.5-30B-STQ-3.00bpw-Attn3.50.basalt"
    ],
-   "tradeoff": true,
-   "note": "Basalt, STQ 3.0 bpw, contexto de 128K"
+   "note": "deixa 300 MiB de VRAM livres; parte do contexto pode ir para a RAM"
   },
   {
-   "name": "basalt-256k-nvfp4",
+   "name": "stq25",
    "env": {
     "MUSE_ENGINE": "basalt",
-    "MUSE_CTX": "262144",
-    "MUSE_BASALT_KV": "nvfp4"
-   },
-   "needs": [
-    "models/basalt/Muse-Glimmer-1.5-30B-STQ-3.00bpw-Attn3.50.basalt"
-   ],
-   "tradeoff": true,
-   "note": "Basalt, STQ 3.0 bpw, 256K com KV de 4 bits (perde qualidade)"
-  },
-  {
-   "name": "basalt-256k-2.5",
-   "env": {
-    "MUSE_ENGINE": "basalt",
-    "MUSE_CTX": "262144",
     "MUSE_PACK": "stq25"
    },
    "needs": [
     "models/basalt/Muse-Glimmer-1.5-30B-STQ-2.50bpw-Attn3.00.basalt"
    ],
    "tradeoff": true,
-   "note": "Basalt, STQ 2.5 bpw, 256K (perde qualidade)"
+   "note": "STQ 2.5 bpw (perde qualidade)"
+  },
+  {
+   "name": "betelgeuse",
+   "env": {
+    "MUSE_ENGINE": "betelgeuse"
+   },
+   "needs": [
+    "models/gsq-rco/Muse-Glimmer-1.5-30B-GSQ-RCO-IQ3_XXS.gguf"
+   ],
+   "tradeoff": true,
+   "note": "o padrão até 2026-12-28: GSQ-RCO no Betelgeuse"
   }
  ]
 }

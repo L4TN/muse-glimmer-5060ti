@@ -1,14 +1,14 @@
 # Um modelo de 30B com 256K de contexto numa RTX 5060 Ti de 16 GB
 
-**O Muse Glimmer 1.5 30B pesa 53 GB no formato original, e a Meta indica placas de 24 a 32 GB até para as versões de 4 bits. Aqui ele roda numa placa de 16 GB, num PC comum, a ~105 tokens por segundo em código novo e ~285 ao reescrever um arquivo.**
+**O Muse Glimmer 1.5 30B pesa 53 GB no formato original, e a Meta indica placas de 24 a 32 GB até para as versões de 4 bits. Aqui ele roda numa placa de 16 GB, num PC comum, a ~212 tokens por segundo em código novo e ~351 ao reescrever um arquivo.**
 
 | Código novo | Reescrever um arquivo | Raciocínio | Prosa | Contexto |
 |:---:|:---:|:---:|:---:|:---:|
-| **105 tok/s** | **286 tok/s** | **82 tok/s** | **41 tok/s** | **256K tokens** |
+| **212 tok/s** | **351 tok/s** | **179 tok/s** | **71 tok/s** | **256K tokens** |
 
-Tudo local: sem nuvem, sem assinatura e sem mandar seu código para ninguém. As 52 camadas do modelo, o draft e o contexto inteiro ficam na VRAM. Em ~219 mil tokens de texto, ele achou 3 de 3 informações escondidas.
+Tudo local: sem nuvem, sem assinatura e sem mandar seu código para ninguém. As 52 camadas do modelo, o draft e o contexto inteiro ficam na VRAM. Com 235 mil tokens já lidos, ele ainda escreve código a 87 tok/s e achou 3 de 3 informações escondidas no texto.
 
-> **In English:** a 30B dense model with 256K context on a single 16 GB RTX 5060 Ti, at 105 tok/s on new code, 286 when rewriting a file, 82 on reasoning and 41 on prose. On Meta's own DeepSWE v1.1 run the original model scores 74.1%, level with Claude Opus 5 and above Opus 4.8. One Docker image, an OpenAI-compatible API, a web chat and a coding agent (Pi + oppi). The engine carries [a small patch of ours](DETAIL.md#o-ajuste-que-fizemos-no-motor) that picks the draft length on its own: +24% on prose.
+> **In English:** a 30B dense model with 256K context on a single 16 GB RTX 5060 Ti, at 212 tok/s on new code, 351 when rewriting a file, 179 on reasoning and 71 on prose. Quant: `Muse-Glimmer-1.5-30B-STQ-3.00bpw-Attn3.50.basalt`. Engine: Basalt at commit `9890995`, int8 KV, `kv-resident: auto`, no VRAM reserve. OpenAI-compatible API, a web chat and a coding agent (Pi + oppi). [Exact settings and numbers](DETAIL.md).
 
 ## Nível de Opus em programação, dentro de casa
 
@@ -44,25 +44,11 @@ A memória da GPU está com overclock de +2000.
 | | Escolha | Por quê |
 |---|---|---|
 | **Modelo** | [Muse Glimmer 1.5 30B](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B), da Meta | 30B denso, aberto, feito para código e agentes |
-| **Compressão** | [GSQ-RCO IQ3_XXS](https://huggingface.co/ISTA-DASLab/Muse-Glimmer-1.5-30B-GSQ-RCO-GGUF), da ISTA-DASLab | leva o modelo de 53 GB para 9,9 GB na GPU |
-| **Motor** | [Betelgeuse](https://github.com/Betelgeuse-AI/Betelgeuse), baseado no llama.cpp | o mais rápido com 256K entre os que testamos |
-| **Draft** | [DFlash-2 `dflash-Muse-Glimmer-1.5-30B-Q4_K`](https://huggingface.co/ISTA-DASLab/Muse-Glimmer-1.5-30B-GSQ-RCO-GGUF), 1,88 GB | o draft oficial da Meta, em GGUF pela ISTA-DASLab: propõe 4 ou 15 tokens por vez, conforme o texto, e o modelo grande confere |
+| **Quant** | [`Muse-Glimmer-1.5-30B-STQ-3.00bpw-Attn3.50.basalt`](https://huggingface.co/florian862-art/Muse-Glimmer-1.5-30B-STQ-Basalt), 14,88 GB | cerca de 3 bits por peso; ocupa 11,5 GiB na GPU, já com o draft |
+| **Motor** | [Basalt](https://github.com/jesdga95/basalt), commit `9890995` | feito para RTX 50; o mais rápido com 256K entre os que testamos |
+| **Draft** | DFlash-2 da Meta, dentro do mesmo arquivo | propõe vários tokens por vez e o modelo grande confere |
+| **Contexto** | 256K, KV `int8`, todo na VRAM | `kv-resident: auto` e `vram-reserve-mib: 0`; com 300 MiB de folga, parte dele vai para a RAM |
 | **Agente** | [Pi](https://github.com/earendil-works/pi) + [oppi](https://github.com/huggingface/oppi), da Hugging Face | lê, edita e roda código no seu projeto |
-
-## O ajuste que fizemos no motor
-
-O draft propõe vários tokens por vez e o modelo grande confere. Propor 15 é ótimo para código, mas em prosa quase todos são recusados, e a placa perde tempo conferindo. O motor só aceitava um tamanho fixo para tudo.
-
-Escrevemos um patch pequeno para o Betelgeuse que olha os acertos recentes e escolhe sozinho entre 4 e 15:
-
-| Média de 3 comparações | Código | Raciocínio | Prosa | Reescrita |
-|---|:---:|:---:|:---:|:---:|
-| Tamanho fixo de 15 | 104 tok/s | 78 | 32,7 | 298 |
-| **Tamanho automático** | **105** | **80** | **40,5 (+24%)** | **288** |
-
-Código e raciocínio empatam. A reescrita ficou 3% abaixo, dentro da variação normal, mas pode haver uma perda pequena. A qualidade não muda: o modelo grande continua conferindo cada token.
-
-Já vem ligado na imagem deste repositório. Também o propusemos ao Betelgeuse, no [PR #72](https://github.com/Betelgeuse-AI/Betelgeuse/pull/72). [Como funciona, o código e como usar no seu Betelgeuse](DETAIL.md#o-ajuste-que-fizemos-no-motor).
 
 ## Rode você também
 
@@ -74,9 +60,8 @@ Com Ubuntu (nativo ou no WSL2) e uma RTX 50 de 16 GB. No Windows, veja antes a [
 mkdir -p ~/llm-muse && cd ~/llm-muse
 git clone https://github.com/L4TN/muse-glimmer-5060ti.git && cd muse-glimmer-5060ti
 ./scripts/setup-wsl2-ubuntu.sh        # Docker + suporte à GPU; abra um shell novo depois
-docker pull ghcr.io/l4tn/muse-glimmer-5060ti:sm120
-docker tag ghcr.io/l4tn/muse-glimmer-5060ti:sm120 betelgeuse-glimmer:sm120
-./scripts/download-model.sh           # 14,5 GB, com hash conferido
+docker build -t basalt-muse:9890995 docker/basalt/   # compila o motor: 13 min no PC acima
+./scripts/download-model.sh           # 14,9 GB, com hash conferido
 ./scripts/install-service.sh --enable && ./scripts/start-muse.sh
 ```
 
@@ -121,22 +106,10 @@ curl.exe http://127.0.0.1:18080/health
 Copy-Item \\wsl.localhost\Ubuntu-24.04\home\<usuario>\llm-muse\muse-glimmer-5060ti\scripts\windows\*.bat ([Environment]::GetFolderPath('Desktop'))
 ```
 
-No log, `processing task` é um pedido chegando e o `tokens per second` da linha `eval time` é a velocidade da resposta, mostrada quando ela termina.
-
 No Windows, o WSL2 desliga quando nada o está usando e leva o Muse junto. Para ele ficar no ar e subir com o Windows, [instale a tarefa de logon](DETAIL.md#instalação).
-
-## Dá para ir mais rápido?
-
-Talvez no seu PC. A configuração já traz o que ganhou na máquina de referência em 2026-12-24. Este comando mede os ajustes do motor no seu PC e só troca o que ganhar duas vezes:
-
-```bash
-python3 bench/tune.py --apply && ./scripts/start-muse.sh
-```
-
-[O que ele testa e por quê](DETAIL.md#como-chegamos-aqui).
 
 ## Quer entender?
 
-[`DETAIL.md`](DETAIL.md) explica como o modelo cabe em 16 GB, cada flag do motor, as medições, como conferir na sua máquina e os problemas comuns. [`PROMPT.md`](PROMPT.md) você entrega a um agente de IA para ele montar tudo.
+[`DETAIL.md`](DETAIL.md) traz a configuração exata, todas as medições, como conferir na sua máquina e os problemas comuns. [`PROMPT.md`](PROMPT.md) você entrega a um agente de IA para ele montar tudo.
 
-<sub>Velocidades: média de duas rodadas em 2026-12-24, cada uma com a mediana de 4 respostas, `temperature 1.0`; rodadas iguais variam 10–15%. Obrigado a Meta, ISTA-DASLab, Betelgeuse, Pi e Hugging Face, que fizeram as peças; este repositório junta, mede e documenta. Scripts e documentação: MIT.</sub>
+<sub>Velocidades medidas em 2026-12-28, mediana de 3 respostas, `temperature 1.0`. Rodadas iguais variam 10–15%, e a prosa variou mais. Obrigado a Meta, Basalt, florian862-art, Pi e Hugging Face, que fizeram as peças; este repositório junta, mede e documenta. Scripts e documentação: MIT.</sub>

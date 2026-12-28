@@ -20,14 +20,13 @@ Você é um engenheiro de sistemas. Suba o **Muse Glimmer 1.5 30B** com **256K d
 
 | Fase | O que fazer | Sucesso |
 |---|---|---|
-| 1. Auditoria | SO, `nvidia-smi`, VRAM livre (~15 GB), disco (~25 GB), RAM | requisitos do `DETAIL.md` atendidos |
+| 1. Auditoria | SO, `nvidia-smi`, VRAM livre (~15 GB), disco (~35 GB), RAM | requisitos do `DETAIL.md` atendidos |
 | 2. Dependências | `scripts/setup-wsl2-ubuntu.sh` | `nvidia-smi` funciona dentro de um contêiner |
-| 3. Imagem | `docker pull` e `docker tag` do `README.md` | `--help` lista `draft-dflash2` |
-| 4. Modelo | `scripts/download-model.sh` | dois `OK` no SHA-256 |
-| 5. Servidor | `scripts/install-service.sh --enable` e `scripts/start-muse.sh` | uma geração real funciona (um `/v1/models` 200 não basta) |
-| 6. Validação | `bench/speed.py` e `bench/sanity.py teste 26000,204000` | `8/8`, chamada de ferramenta e `3/3` |
-| 7. Ajuste | `bench/tune.py --apply`, depois `scripts/start-muse.sh` | a tabela final aparece e o servidor responde |
-| 8. Agente | `scripts/install-pi.sh` | `pi -p` cria e roda um arquivo numa pasta de teste |
+| 3. Imagem | `docker build` do `README.md`, em segundo plano | `docker run --rm --gpus all basalt-muse:9890995 doctor` reconhece a placa |
+| 4. Modelo | `scripts/download-model.sh` | `OK` no SHA-256 |
+| 5. Servidor | `scripts/install-service.sh --enable` e `scripts/start-muse.sh` | uma geração real funciona (um `/v1/models` 200 não basta) e o log diz `the whole KV fits` |
+| 6. Validação | `bench/tune.py --only atual`, `scripts/start-muse.sh` e `bench/sanity.py teste 26000,204000` | `8/8`, chamada de ferramenta e `3/3` |
+| 7. Agente | `scripts/install-pi.sh` | `pi -p` cria e roda um arquivo numa pasta de teste |
 
 ## Entrega
 

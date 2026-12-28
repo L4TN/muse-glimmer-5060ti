@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Runs bel-server in the foreground inside Docker (used by muse.service; can also be run by hand).
-# Every weight goes to VRAM: GSQ-RCO IQ3_XXS + DFlash-2 draft, 256K context. See DETAIL.md for each flag.
-# Settings come from $MUSE_HOME/muse.env (optional). MUSE_ENGINE=basalt runs scripts/basalt-run.sh instead.
+# Runs the Muse server in the foreground inside Docker (used by muse.service; can also be run by hand).
+# Default: Basalt with the STQ 3.0 bpw pack, 256K context (scripts/basalt-run.sh).
+# MUSE_ENGINE=betelgeuse: bel-server with GSQ-RCO IQ3_XXS + DFlash-2 draft, 256K, about half the speed. See DETAIL.md.
+# Settings come from $MUSE_HOME/muse.env (optional).
 set -euo pipefail
 MUSE_HOME="${MUSE_HOME:-$HOME/llm-muse}"
 set -a                                               # basalt-run.sh reads these from the environment
@@ -11,7 +12,7 @@ set -a                                               # basalt-run.sh reads these
 [ -n "${MUSE_OVERRIDE:-}" ] && . "$MUSE_OVERRIDE"    # bench/tune.py: settings of the candidate under test
 set +a
 
-if [ "${MUSE_ENGINE:-betelgeuse}" = basalt ]; then
+if [ "${MUSE_ENGINE:-basalt}" = basalt ]; then
   export MUSE_HOME
   exec "$(cd "$(dirname "$0")" && pwd)/basalt-run.sh"
 fi
