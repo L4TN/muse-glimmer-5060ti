@@ -101,7 +101,20 @@ $env:CLAUDE_CODE_MAX_CONTEXT_TOKENS = "262144"
 claude
 ```
 
-It applies only to that window; everywhere else Claude Code keeps its usual models. [Linux and macOS, another PC, and limits](DETAIL.md#claude-code).
+On Linux, macOS or inside WSL2, [`scripts/claude-muse.sh`](scripts/claude-muse.sh) does the same. It applies only to that session; everywhere else Claude Code keeps its usual models. [Limits](DETAIL.md#claude-code).
+
+**From another PC**, over the internet, with a password and HTTPS:
+
+```bash
+# on the Muse PC, inside Ubuntu: creates the password and puts a proxy in front of Muse
+./scripts/install-proxy.sh
+# on the Muse PC, in an administrator PowerShell: gives the proxy a public HTTPS address
+tailscale funnel --bg 18081
+# on the other PC, inside your project: asks for the password and opens Claude Code
+MUSE_URL=https://<machine>.<tailnet>.ts.net ./claude-muse.sh
+```
+
+[Step by step: Tailscale, where the password comes from, and Claude Code](DETAIL.md#use-it-from-another-pc-tailscale).
 
 ## Day to day
 

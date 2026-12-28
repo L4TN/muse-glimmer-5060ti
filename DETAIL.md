@@ -187,7 +187,7 @@ Pi's dependencies come from npm without pinned versions. The first time it opens
 
 ## Claude Code
 
-Basalt serves the Anthropic API (`/v1/messages`) next to the OpenAI one, so [Claude Code](https://code.claude.com/docs) needs no translation proxy. The PowerShell version is in [`README.md`](README.md#claude-code-with-muse). On Linux, macOS or inside WSL2:
+Basalt serves the Anthropic API (`/v1/messages`) next to the OpenAI one, so [Claude Code](https://code.claude.com/docs) needs no translation proxy. The PowerShell version is in [`README.md`](README.md#claude-code-with-muse). On Linux, macOS or inside WSL2, run [`scripts/claude-muse.sh`](scripts/claude-muse.sh) in your project folder. By hand, it is:
 
 ```bash
 export ANTHROPIC_BASE_URL=http://127.0.0.1:18080      # without /v1
@@ -202,11 +202,99 @@ claude
 
 - **The model variables:** Claude Code also calls Haiku, Sonnet and Opus by itself; these send everything to Muse.
 - **`CLAUDE_CODE_MAX_CONTEXT_TOKENS`:** without it, Claude Code assumed a 1M context for Muse and would compact the conversation too late.
+- **Effort works:** the level you choose in Claude Code (`claude --effort low`, or `/effort`) reaches Muse: `low`, `medium`, `high` and `xhigh` are Muse's own levels, and `max` is the same as `xhigh`. Claude Code sent `high` when we chose none.
 - **Tested here:** Claude Code 2.1.358 on Windows ran a Python file, found the bug, fixed it and ran it again, in 34 s. That is one small task, not a benchmark.
 - **One request at a time:** parallel subagents wait in line.
 - **Not supported by Anthropic:** it [does not support](https://code.claude.com/docs/en/llm-gateway) Claude Code with non-Claude models, so some features may fail. Vision is off in this setup.
 
-**From another PC:** the server has no password, so do not expose port 18080 to the internet. Put a reverse proxy with a password and HTTPS in front of it, let `POST /v1/messages` and `POST /v1/messages/count_tokens` through, ignoring the query string (Claude Code sends `?beta=true`), and allow several minutes for the first byte. Then set `ANTHROPIC_BASE_URL` to its address and `ANTHROPIC_AUTH_TOKEN` to the password, which is sent as `Authorization: Bearer`.
+**From another PC:** see [the next section](#use-it-from-another-pc-tailscale).
+
+## Use it from another PC (Tailscale)
+
+Muse itself has no password, so its port 18080 should never face the internet. This is the path a request takes instead:
+
+```text
+Claude Code on the other PC
+  -> https://<machine>.<tailnet>.ts.net    Tailscale Funnel: public address and HTTPS
+  -> 127.0.0.1:18081                       scripts/muse-proxy.py: checks the password
+  -> 127.0.0.1:18080                       Muse
+```
+
+### 1. The password
+
+On the Muse PC, inside Ubuntu:
+
+```bash
+cd ~/llm-muse/muse-glimmer-5060ti
+./scripts/install-proxy.sh
+```
+
+**This is where the password comes from:** the script creates it, 64 random characters, in `~/llm-muse/funnel.key`. It is not your Tailscale, Anthropic or Windows password, and nobody issues it. Only your user can read the file, and it stays outside this repository. To see it:
+
+```bash
+cat ~/llm-muse/funnel.key
+```
+
+The script also installs `muse-proxy.service`, which starts with Ubuntu. The proxy only accepts `POST` to `/v1/chat/completions`, `/v1/messages` and `/v1/messages/count_tokens`. A wrong password gets a 401, and the web chat and every other path stay closed.
+
+If the password leaks, run `./scripts/install-proxy.sh --new-password`: the old one stops working at once.
+
+### 2. The address (Tailscale Funnel)
+
+1. Create a [Tailscale](https://tailscale.com) account and [install it](https://tailscale.com/download) on the Muse PC. If Muse runs in WSL2, install it on **Windows**, not inside Ubuntu.
+2. Sign in and publish the proxy, in a PowerShell opened **as administrator** (on Linux, with `sudo`):
+
+```powershell
+tailscale up
+tailscale funnel --bg 18081
+tailscale funnel status
+```
+
+The first time, `tailscale funnel` opens a page asking you to allow Funnel; [Tailscale then creates the HTTPS certificate](https://tailscale.com/kb/1223/funnel). `status` shows your address and should point to the proxy, **18081, never 18080**:
+
+```text
+https://<machine>.<tailnet>.ts.net (Funnel on)
+|-- / proxy http://127.0.0.1:18081
+```
+
+The other PC does not need Tailscale. If you do install it there too, `tailscale serve --bg 18081` instead of `funnel` keeps the address private to your own devices; we did not test that option.
+
+Measured with WSL2 in mirrored networking (`networkingMode=mirrored` in `.wslconfig`). To take the address down: `tailscale funnel reset`, which clears every Funnel on that machine.
+
+### 3. Claude Code on the other PC
+
+Install [Claude Code](https://code.claude.com/docs/en/setup), then, on Linux or macOS:
+
+```bash
+curl -fsSLO https://raw.githubusercontent.com/L4TN/muse-glimmer-5060ti/main/scripts/claude-muse.sh
+chmod +x claude-muse.sh
+
+# save the password once, so it is not asked every time (paste it, then press Enter)
+mkdir -p ~/.config/muse && (umask 077; read -rsp "Muse password: " k; echo "$k" > ~/.config/muse/key)
+
+cd /path/to/your/project
+MUSE_URL=https://<machine>.<tailnet>.ts.net /path/to/claude-muse.sh
+```
+
+**What the script does:** it sets the variables listed in [Claude Code](#claude-code), with your address in `ANTHROPIC_BASE_URL` and the password in `ANTHROPIC_AUTH_TOKEN`, and opens `claude`. Claude Code then sends its requests to Muse instead of Anthropic, with the password as `Authorization: Bearer`. Nothing is changed in your Claude Code settings: plain `claude` still uses your account.
+
+On Windows, use the PowerShell block of [`README.md`](README.md#claude-code-with-muse) with those two values changed.
+
+**Check it:** type `/status` in Claude Code, which should show your address, and ask it to list the files in the folder. Without Claude Code:
+
+```bash
+curl https://<machine>.<tailnet>.ts.net/v1/chat/completions \
+  -H "Authorization: Bearer $(cat ~/.config/muse/key)" -H "Content-Type: application/json" \
+  -d '{"model":"Muse-Glimmer-1.5-30B","messages":[{"role":"user","content":"Hello!"}],"reasoning_effort":"low","max_tokens":500}'
+```
+
+| Answer | Cause |
+|---|---|
+| 401 | wrong password |
+| 404 | wrong path: `ANTHROPIC_BASE_URL` must not end in `/v1` |
+| 502 | Muse is off: run `./scripts/start-muse.sh` |
+| 504 | no answer from Muse in 5 minutes: another request is running, or the context is huge |
+| No connection | the Muse PC is off or asleep, or WSL2 shut down: [install the logon task](#installation) |
 
 ## Settings
 
