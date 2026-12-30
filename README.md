@@ -49,8 +49,8 @@ The GPU memory is overclocked by +2000.
 |---|---|---|
 | **Model** | [Muse Glimmer 1.5 30B](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B), by Meta | dense 30B, open, made for code and agents |
 | **Quant** | [`Muse-Glimmer-1.5-30B-STQ-3.00bpw-Attn3.50.basalt`](https://huggingface.co/florian862-art/Muse-Glimmer-1.5-30B-STQ-Basalt), 14.88 GB | about 3 bits per weight; takes 11.5 GiB on the GPU, draft included |
-| **Engine** | [Basalt](https://github.com/jesdga95/basalt) 0.12.0 with the [5060 Ti kernels by Tonours](https://github.com/Tonours/basalt-rtx5060ti/tree/glimmer-opt-v18), commit `7479c5c` | rewritten for this exact card; the fastest at 256K among those we tested |
-| **Prompt reading** | 8 bits (`BASALT_STQ_PROMPT_MODE=mxfp8`) | the fork's default is 4 bits: faster reading, but it rounds more |
+| **Engine** | [Basalt](https://github.com/jesdga95/basalt) 0.12.0 + [`rtx5060ti.patch`](docker/basalt/rtx5060ti.patch), kernels by [Tonours](https://github.com/Tonours/basalt-rtx5060ti) | rewritten for this exact card; the fastest at 256K among those we tested |
+| **Prompt reading** | 8 bits (`BASALT_STQ_PROMPT_MODE=mxfp8`) | the patch's default is 4 bits: faster reading, but it rounds more |
 | **Draft** | Meta's DFlash-2, inside the same file | proposes several tokens at a time and the large model checks them |
 | **Context** | 256K, `int8` KV, all in VRAM | `kv-resident: auto` and `vram-reserve-mib: 0`; with a 300 MiB reserve, part of it goes to RAM |
 | **Agent** | [Pi](https://github.com/earendil-works/pi) + [oppi](https://github.com/huggingface/oppi), by Hugging Face | reads, edits and runs code in your project; [Claude Code](#claude-code-with-muse) works too |

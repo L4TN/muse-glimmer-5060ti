@@ -11,7 +11,8 @@ The exact configuration, what was measured and how to reproduce it. The summary 
 | Source | [florian862-art/Muse-Glimmer-1.5-30B-STQ-Basalt](https://huggingface.co/florian862-art/Muse-Glimmer-1.5-30B-STQ-Basalt), revision `096ff30` |
 | SHA-256 | `5331df43e820378e271b54d5f964c0a4f6859ce45cc21c9a21c9a3fdf40182ed` |
 | Draft | DFlash-2, inside the same file |
-| Engine | [Tonours/basalt-rtx5060ti](https://github.com/Tonours/basalt-rtx5060ti/tree/glimmer-opt-v18), branch `glimmer-opt-v18`, commit `7479c5c56903c5a3e9714f61b5c545540edcbb6d`: [Basalt](https://github.com/jesdga95/basalt) 0.12.0 plus 3 commits. Compiled with CUDA 13.3.1 for Muse only |
+| Engine | [Basalt](https://github.com/jesdga95/basalt) 0.12.0, commit `f3f0a0d9d9c66c4a6e4624ee295224ef11b15c42` (6 small commits after the release), plus [`rtx5060ti.patch`](docker/basalt/rtx5060ti.patch). Compiled with CUDA 13.3.1 for Muse only |
+| Patch | the 3 commits of [Tonours/basalt-rtx5060ti](https://github.com/Tonours/basalt-rtx5060ti/tree/glimmer-opt-v18), branch `glimmer-opt-v18`, up to `7479c5c56903c5a3e9714f61b5c545540edcbb6d`. It is kept here so the build does not depend on the fork, and the build checks that the result is identical to it |
 | Prompt reading | 8 bits: `BASALT_STQ_PROMPT_MODE=mxfp8`, set in the image |
 | Card | RTX 5060 Ti 16 GB, memory at +2000, driver 621.24, PCIe 3.0 x8 |
 | Rest of the PC | Ryzen 5 5500, 16 GB DDR4-2400, Windows 11 + WSL2 (`memory=13GB`) |
@@ -354,11 +355,11 @@ Server log: `~/llm-muse/bel-server.log`.
 ## Credits and licenses
 
 - [Basalt](https://github.com/jesdga95/basalt) (MIT): the engine.
-- [Tonours](https://github.com/Tonours/basalt-rtx5060ti) (MIT): the fork with the kernels for the RTX 5060 Ti.
+- [Tonours](https://github.com/Tonours/basalt-rtx5060ti) (MIT): the kernels for the RTX 5060 Ti, in `docker/basalt/rtx5060ti.patch`. License: [`LICENSE.basalt`](docker/basalt/LICENSE.basalt).
 - [florian862-art](https://huggingface.co/florian862-art/Muse-Glimmer-1.5-30B-STQ-Basalt): the STQ 3.0 bpw quant.
 - [Pi](https://github.com/earendil-works/pi) and [oppi](https://github.com/huggingface/oppi) (Apache-2.0): the agent.
 - Meta: the Muse Glimmer 1.5 model, also subject to its `USAGE_POLICY.md`.
 
 The previous setup, with Betelgeuse and our patch from [PR #72](https://github.com/Betelgeuse-AI/Betelgeuse/pull/72), is documented at [commit `0be599f`](https://github.com/L4TN/muse-glimmer-5060ti/tree/0be599f) and still runs with `MUSE_ENGINE=betelgeuse`.
 
-Scripts and documentation in this repository: MIT. It contains no model weights and no engine code.
+Scripts and documentation in this repository: MIT. It contains no model weights. The only engine code is the patches in `docker/`, under the licenses of their projects.
