@@ -1,12 +1,12 @@
 # Muse Glimmer 1.5 30B with 256K context on a 16 GB RTX 5060 Ti
 
-**Muse Glimmer 1.5 30B weighs 53 GB in its original format, and Meta recommends 24 to 32 GB cards even for the 4-bit versions. Here it runs on a 16 GB card, in an ordinary PC, at ~206 tokens per second on new code and ~324 when rewriting a file.**
+**Muse Glimmer 1.5 30B weighs 53 GB in its original format, and Meta recommends 24 to 32 GB cards even for the 4-bit versions. Here it runs on a 16 GB card, in an ordinary PC, at ~282 tokens per second on new code and ~568 when rewriting a file.**
 
 | New code | Rewriting a file | Reasoning | Prose | Context |
 |:---:|:---:|:---:|:---:|:---:|
-| **206 tok/s** | **324 tok/s** | **178 tok/s** | **92 tok/s** | **256K tokens** |
+| **282 tok/s** | **568 tok/s** | **236 tok/s** | **123 tok/s** | **256K tokens** |
 
-All local: no cloud, no subscription, and your code is not sent to anyone. The model's 52 layers, the draft and the whole context stay in VRAM. With 235 thousand tokens already read, it still writes code at 87 to 117 tok/s, and it found 3 of 3 facts hidden in the text.
+All local: no cloud, no subscription, and your code is not sent to anyone. The model's 52 layers, the draft and the whole context stay in VRAM. With 235 thousand tokens already read, it still writes code at 122 to 149 tok/s, and it found 3 of 3 facts hidden in the text.
 
 ## Claude Opus 4.8 level, at home
 
@@ -49,7 +49,8 @@ The GPU memory is overclocked by +2000.
 |---|---|---|
 | **Model** | [Muse Glimmer 1.5 30B](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B), by Meta | dense 30B, open, made for code and agents |
 | **Quant** | [`Muse-Glimmer-1.5-30B-STQ-3.00bpw-Attn3.50.basalt`](https://huggingface.co/florian862-art/Muse-Glimmer-1.5-30B-STQ-Basalt), 14.88 GB | about 3 bits per weight; takes 11.5 GiB on the GPU, draft included |
-| **Engine** | [Basalt](https://github.com/jesdga95/basalt), commit `9890995` | built for RTX 50 cards; the fastest at 256K among those we tested |
+| **Engine** | [Basalt](https://github.com/jesdga95/basalt) 0.12.0 with the [5060 Ti kernels by Tonours](https://github.com/Tonours/basalt-rtx5060ti/tree/glimmer-opt-v18), commit `7479c5c` | rewritten for this exact card; the fastest at 256K among those we tested |
+| **Prompt reading** | 8 bits (`BASALT_STQ_PROMPT_MODE=mxfp8`) | the fork's default is 4 bits: faster reading, but it rounds more |
 | **Draft** | Meta's DFlash-2, inside the same file | proposes several tokens at a time and the large model checks them |
 | **Context** | 256K, `int8` KV, all in VRAM | `kv-resident: auto` and `vram-reserve-mib: 0`; with a 300 MiB reserve, part of it goes to RAM |
 | **Agent** | [Pi](https://github.com/earendil-works/pi) + [oppi](https://github.com/huggingface/oppi), by Hugging Face | reads, edits and runs code in your project; [Claude Code](#claude-code-with-muse) works too |
@@ -64,7 +65,7 @@ You need Ubuntu (native or in WSL2) and a 16 GB RTX 50 card. On Windows, see the
 mkdir -p ~/llm-muse && cd ~/llm-muse
 git clone https://github.com/L4TN/muse-glimmer-5060ti.git && cd muse-glimmer-5060ti
 ./scripts/setup-wsl2-ubuntu.sh        # Docker + GPU support; open a new shell afterwards
-docker build -t basalt-muse:9890995 docker/basalt/   # compiles the engine: 13 min on the PC above
+docker build -t basalt-muse:7479c5c docker/basalt/   # compiles the engine: 11 min on the PC above
 ./scripts/download-model.sh           # 14.9 GB, hash verified
 ./scripts/install-service.sh --enable && ./scripts/start-muse.sh
 ```
@@ -146,4 +147,4 @@ On Windows, WSL2 shuts down when nothing is using it and takes Muse with it. To 
 
 [`DETAIL.md`](DETAIL.md) has the exact configuration, every measurement, how to check it on your machine and common problems. [`PROMPT.md`](PROMPT.md) is for handing to an AI agent so it sets everything up.
 
-<sub>Speeds measured on 2026-12-28, median of 3 answers (6 for prose), `temperature 1.0`. Equal runs vary by 10–15%, sometimes more. Thanks to Meta, Basalt, florian862-art, Pi and Hugging Face, who made the parts; this repository puts them together, measures and documents. Scripts and documentation: MIT.</sub>
+<sub>Speeds measured on 2026-12-29, mean of two rounds, `temperature 1.0`. Equal runs vary, prose the most (112 and 135 tok/s). Thanks to Meta, Basalt, Tonours, florian862-art, Pi and Hugging Face, who made the parts; this repository puts them together, measures and documents. Scripts and documentation: MIT.</sub>

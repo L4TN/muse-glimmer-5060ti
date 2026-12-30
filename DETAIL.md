@@ -11,7 +11,8 @@ The exact configuration, what was measured and how to reproduce it. The summary 
 | Source | [florian862-art/Muse-Glimmer-1.5-30B-STQ-Basalt](https://huggingface.co/florian862-art/Muse-Glimmer-1.5-30B-STQ-Basalt), revision `096ff30` |
 | SHA-256 | `5331df43e820378e271b54d5f964c0a4f6859ce45cc21c9a21c9a3fdf40182ed` |
 | Draft | DFlash-2, inside the same file |
-| Engine | [Basalt](https://github.com/jesdga95/basalt), commit `9890995ec3fdc54110e6f449874c8df4a703b88b`, compiled with CUDA 13.3.1 for Muse only |
+| Engine | [Tonours/basalt-rtx5060ti](https://github.com/Tonours/basalt-rtx5060ti/tree/glimmer-opt-v18), branch `glimmer-opt-v18`, commit `7479c5c56903c5a3e9714f61b5c545540edcbb6d`: [Basalt](https://github.com/jesdga95/basalt) 0.12.0 plus 3 commits. Compiled with CUDA 13.3.1 for Muse only |
+| Prompt reading | 8 bits: `BASALT_STQ_PROMPT_MODE=mxfp8`, set in the image |
 | Card | RTX 5060 Ti 16 GB, memory at +2000, driver 621.24, PCIe 3.0 x8 |
 | Rest of the PC | Ryzen 5 5500, 16 GB DDR4-2400, Windows 11 + WSL2 (`memory=13GB`) |
 
@@ -45,11 +46,20 @@ The `basalt_config.json` that [`scripts/basalt-run.sh`](scripts/basalt-run.sh) g
 
 **The three things that make 256K fit in 16 GB:**
 
-1. **The Basalt commit.** It is newer than version 0.11.0 and keeps the token table (0.70 GiB) in RAM.
+1. **The engine version.** Basalt after 0.11.0 keeps the token table (0.70 GiB) in RAM.
 2. **`kv-resident: auto`.** The context stays on the card, and only what does not fit goes to RAM.
-3. **`vram-reserve-mib: 0`.** With 300, 4 of the 13 global context layers went to RAM; with 100, 3 did; with 0, none. The log confirms it: `the whole KV fits, all 13 global layers in VRAM`.
+3. **`vram-reserve-mib: 0`.** With 300, 4 of the 13 global context layers went to RAM; with 100, 3 did; with 0, none. The engine log (`~/llm-muse/basalt/.cache/basalt/*/engine.log`) confirms it: `the whole KV fits, all 13 global layers in VRAM`.
 
 The card holds 11.50 GiB of model and draft, and up to 1.96 GiB of context and working memory. The context grows as it is used.
+
+**What the fork changes, and what we keep at 8 bits:** it rewrites Muse's generation kernels for the 5060 Ti, still in 16-bit arithmetic. Its own configuration also goes to 4 bits in two places, and we use neither:
+
+| | Fork's configuration | Here | Why |
+|---|---|---|---|
+| Prompt reading | 4-bit activations (W4A4) | 8 bits (`mxfp8`) | the fork publishes no quality measurement for it |
+| Context (`kv`) | `nvfp4` | `int8` | the author of the quant [advises against `nvfp4`](https://huggingface.co/florian862-art/Muse-Glimmer-1.5-30B-STQ-Basalt) |
+
+The fork's author reports about 4,400 tok/s of reading with both at 4 bits, on a faster PC. We did not measure that mode.
 
 **Conversation cache:** the server runs one conversation at a time. Claude Code also sends short requests of its own (about 725 tokens here), and without this cache they pushed the main conversation out, so the next message read all of it again. With `conversation-cache-mib: 3072`, up to 8 conversations wait in RAM and return to the card. Requests under 4,096 tokens are not kept, so they cannot push a long one out.
 
@@ -58,36 +68,33 @@ The card holds 11.50 GiB of model and draft, and up to 1.96 GiB of context and w
 | 64,503 tokens, cache off | 0 | 39.6 s |
 | 65,530 tokens, cache on | 65,387 | 1.0 s |
 
-Both come from the server log of real Claude Code use, one case each. A 65,000-token conversation took about 0.6 GiB of RAM. A new conversation is still read from the start, and so is one whose beginning changed. With the cache on, one 65,941-token request was still read in full (41 s); we did not find out why.
+Both come from the server log of real Claude Code use, one case each, with the engine we used until 2026-12-28. A 65,000-token conversation took about 0.6 GiB of RAM. A new conversation is still read from the start, and so is one whose beginning changed. With the cache on, one 65,941-token request was still read in full (41 s); we did not find out why.
 
 ## The numbers
 
 `temperature 1.0 / top_p 0.95 / top_k 64`, 256K window, speed as reported by the server.
 
-**Short prompt** (the prompts of `bench/tune.py`, median of 3 answers (6 for prose)):
+**Short prompt** (the prompts of `bench/tune.py`; the server was started twice, and each round is the median of 3 and of 5 answers):
 
-| Code | Reasoning | Prose | Rewriting a file | VRAM |
+| Round | Code | Reasoning | Prose | Rewriting a file | VRAM |
+|---|---|---|---|---|---|
+| 1 | 289.2 tok/s | 239.5 | 111.6 | 559.8 | 13,910 MiB |
+| 2 | 274.7 | 233.5 | 134.9 | 575.4 | 13,925 MiB |
+| **Mean** | **282** | **236** | **123** | **568** | |
+
+**Full context** (`bench/followup.py`, one run per size; it reads the text and continues the same conversation):
+
+| Tokens read | Reading | Code | Prose | VRAM used / free |
 |---|---|---|---|---|
-| 205.7 tok/s | 177.9 | 92.4 | 324.2 | 14,233 MiB |
+| 123,209 | 1,601 tok/s (77 s) | 173.4 and 151.2 | 75.9 | 14,742 / 1,311 MiB |
+| 235,209 | 1,300 tok/s (181 s) | 122.2 and 149.3 | 57.9 | 15,493 / 560 MiB |
 
-Equal runs vary. Across all of ours, code ranged from 190 to 231, prose from 90 to 108 and rewriting from 323 to 406. By the Windows clock, with the whole request included, code came out at 179–205 tok/s.
-
-**Full context:**
-
-| Tokens read | Reading | Code | Prose | Test |
-|---|---|---|---|---|
-| 123,699 | 1,354 tok/s (91 s) | 119.2 and 106.4 | 55.0 | `bench/followup.py` |
-| 137,026 | 1,302 tok/s (105 s) | 119.8 | 55.5 | `bench/filled.py` |
-| 235,209 | 1,033 tok/s (228 s) | 104.0 and 116.5 | 45.8 | `bench/followup.py` |
-
-`followup.py` continues the same conversation, and `filled.py` asks each question in a new conversation about the same text. The facts hidden in the text were found at every size. Another run on the same day gave 87.0 and 95.7 tok/s for code at 235,209 tokens. Peak VRAM was 15,835 MiB.
-
-**Quality:** 20 out of 20 on questions with exact answers (`bench/exact.py`, 147 s). In `bench/sanity.py`: 8/8, a correct tool call and 3/3 codes with 27 thousand and with 219 thousand tokens. This shows the model is not broken; it is not an intelligence benchmark. The author of the quant measures the same next token as the original 92.4% of the time (KLD 0.0638).
+**Quality:** 20 out of 20 on questions with exact answers (`bench/exact.py`, 116 s). The three codes hidden in the text were found with 27, 123 and 235 thousand tokens. In `bench/sanity.py`: 8/8 and a correct tool call. This shows the model is not broken; it is not an intelligence benchmark. The author of the quant measures the same next token as the original 92.4% of the time (KLD 0.0638).
 
 **Limits:**
 
-- The engine is a development commit, less tested than a published release.
-- As little as 218 MiB of VRAM was left with the context almost full, Windows included. A game or a heavy browser open at the same time can slow everything down or crash the server. In that case, use `MUSE_VRAM_RESERVE=300`.
+- The engine is a new fork kept by one person, less tested than a Basalt release. We measured it for about half an hour, not for days.
+- Only 560 MiB of VRAM was left with the context almost full, Windows included. A game or a heavy browser open at the same time can slow everything down or crash the server. In that case, use `MUSE_VRAM_RESERVE=300`.
 - It only works on RTX 50 cards, and it was measured on one card.
 
 ## Check it on your machine
@@ -156,7 +163,7 @@ processors=6
 
 These are the values of the reference machine, with 16 GB of RAM and 12 threads. Adjust them to yours.
 
-Compiling the engine took 13 min with 2 jobs. With more RAM, use `--build-arg BUILD_JOBS=6`; count on about 2 GB per job.
+Compiling the engine took 11 min with 3 jobs. With more RAM, use `--build-arg BUILD_JOBS=6`; count on about 2 GB per job. The image is built for the CPU of the machine that compiles it: do not copy it to a PC with another one.
 
 **Start with Windows:** in PowerShell, in the clone's `scripts\windows` folder (`\\wsl.localhost\Ubuntu-24.04\home\<user>\llm-muse\muse-glimmer-5060ti\scripts\windows`):
 
@@ -193,7 +200,7 @@ Pi's dependencies come from npm without pinned versions. The first time it opens
 
 - **No confirmation:** Pi runs commands and changes files directly, as your user. In WSL2 that includes the Windows drives.
 - **Autonomous:** oppi's prompt tells it to work until done, without asking questions. Write the complete task at once.
-- **Tested here:** fixing a bug in a Python file (10 s, `high`) and creating and running a file on a clean install. oppi's authors built it on Pi 1.2.0.
+- **Tested here, with the engine we used until 2026-12-28:** fixing a bug in a Python file (10 s, `high`) and creating and running a file on a clean install. oppi's authors built it on Pi 1.2.0.
 
 **Another agent or app** that speaks the OpenAI API: use Base URL `http://127.0.0.1:18080/v1`, model `Muse-Glimmer-1.5-30B`, any API key and a `reasoning_effort` from `low` to `xhigh`.
 
@@ -215,7 +222,7 @@ claude
 - **The model variables:** Claude Code also calls Haiku, Sonnet and Opus by itself; these send everything to Muse.
 - **`CLAUDE_CODE_MAX_CONTEXT_TOKENS`:** without it, Claude Code assumed a 1M context for Muse and would compact the conversation too late.
 - **Effort works:** the level you choose in Claude Code (`claude --effort low`, or `/effort`) reaches Muse: `low`, `medium`, `high` and `xhigh` are Muse's own levels, and `max` is the same as `xhigh`. Claude Code sent `high` when we chose none.
-- **Tested here:** Claude Code 2.1.358 on Windows ran a Python file, found the bug, fixed it and ran it again, in 34 s. That is one small task, not a benchmark.
+- **Tested here, with the engine we used until 2026-12-28:** Claude Code 2.1.358 on Windows ran a Python file, found the bug, fixed it and ran it again, in 34 s. That is one small task, not a benchmark.
 - **One request at a time:** parallel subagents wait in line. The [conversation cache](#the-configuration) keeps the main conversation from being read again after them.
 - **Not supported by Anthropic:** it [does not support](https://code.claude.com/docs/en/llm-gateway) Claude Code with non-Claude models, so some features may fail. Vision is off in this setup.
 
@@ -324,6 +331,7 @@ curl https://<machine>.<tailnet>.ts.net/v1/chat/completions \
 | `MUSE_PORT` | `18080` | |
 | `MUSE_TEMP`, `MUSE_TOP_P`, `MUSE_TOP_K` | `1.0`, `0.95`, `64` | used when the client sends none |
 | `MUSE_MEM_LIMIT` | `11g` | RAM cap for the container |
+| `MUSE_BASALT_IMAGE` | `basalt-muse:7479c5c` | the engine image |
 
 ## Common problems
 
@@ -333,6 +341,7 @@ curl https://<machine>.<tailnet>.ts.net/v1/chat/completions \
 | It does not start, or little VRAM is free | another LLM server or a game is on the GPU: close it, or install with `install-service.sh --conflicts other.service` |
 | It gets slow or crashes midway | VRAM is full: close the heavy browser, use `MUSE_VRAM_RESERVE=300` or `MUSE_CTX=131072` |
 | About 40 s of silence before each answer in a long conversation | it is being read again: a `done` line in the server log with `/0c` means nothing was reused. Keep `MUSE_CONV_CACHE` on |
+| `Unable to find image 'basalt-muse:7479c5c'` | you updated from an earlier version: run the `docker build` of [`README.md`](README.md#run-it-yourself). The model is the same |
 | `missing ...basalt: run scripts/download-model.sh` | you updated from an earlier version: build the image and download the new model |
 | Slow to load | the model is on `/mnt/c` or `/mnt/d`: keep it inside Ubuntu |
 | It stops on its own after a while | WSL2 shut down: use `install-logon-task.ps1` or `start-muse.ps1` |
@@ -345,6 +354,7 @@ Server log: `~/llm-muse/bel-server.log`.
 ## Credits and licenses
 
 - [Basalt](https://github.com/jesdga95/basalt) (MIT): the engine.
+- [Tonours](https://github.com/Tonours/basalt-rtx5060ti) (MIT): the fork with the kernels for the RTX 5060 Ti.
 - [florian862-art](https://huggingface.co/florian862-art/Muse-Glimmer-1.5-30B-STQ-Basalt): the STQ 3.0 bpw quant.
 - [Pi](https://github.com/earendil-works/pi) and [oppi](https://github.com/huggingface/oppi) (Apache-2.0): the agent.
 - Meta: the Muse Glimmer 1.5 model, also subject to its `USAGE_POLICY.md`.

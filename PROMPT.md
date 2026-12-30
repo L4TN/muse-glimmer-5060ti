@@ -22,7 +22,7 @@ You are a systems engineer. Bring up **Muse Glimmer 1.5 30B** with **256K contex
 |---|---|---|
 | 1. Audit | OS, `nvidia-smi`, free VRAM (~15 GB), disk (~35 GB), RAM | the requirements in `DETAIL.md` are met |
 | 2. Dependencies | `scripts/setup-wsl2-ubuntu.sh` | `nvidia-smi` works inside a container |
-| 3. Image | the `docker build` from `README.md`, in the background | `docker run --rm --gpus all basalt-muse:9890995 doctor` recognizes the card |
+| 3. Image | the `docker build` from `README.md`, in the background | `docker run --rm --gpus all basalt-muse:7479c5c doctor` recognizes the card |
 | 4. Model | `scripts/download-model.sh` | `OK` on the SHA-256 |
 | 5. Server | `scripts/install-service.sh --enable` and `scripts/start-muse.sh` | a real generation works (a 200 from `/v1/models` is not enough) and the log says `the whole KV fits` |
 | 6. Validation | `bench/tune.py --only current`, `scripts/start-muse.sh` and `bench/sanity.py my-label 26000,204000` | `8/8`, a tool call and `3/3` |
